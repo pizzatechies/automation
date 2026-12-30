@@ -78,6 +78,8 @@ def photo(name: str) -> None:
 
 
 def launch() -> None:
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(2)
     adb("shell", "am", "force-stop", APP)
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
 
@@ -120,6 +122,9 @@ print("Wrong addresses are explained.")
 
 fill(home)
 press("Connect")
+tap(see("Open a different home"))
+see("Don’t have Boma at home yet?")
+press("Connect")  # the address is still there
 see("Home password")
 fill("mango-tree-roof")
 photo("5-sign-in")

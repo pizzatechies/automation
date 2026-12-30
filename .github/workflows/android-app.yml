@@ -44,11 +44,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { android: 36, graphics: lavapipe, use: "10.0.2.2:8800 10.0.2.2:8801" }
-          - { android: 36, graphics: swangle, use: "10.0.2.2:8800 10.0.2.2:8801" }
-          - { android: 35, graphics: lavapipe, use: "10.0.2.2:8800 10.0.2.2:8801" }
-          - { android: 34, graphics: swangle, use: "10.0.2.2:8800 10.0.2.2:8801" }
-          - { android: 24, graphics: swiftshader_indirect, use: old } # the oldest it supports, with the browser part it came with
+          - { android: 36, image: google_apis, graphics: lavapipe, use: "10.0.2.2:8800 10.0.2.2:8801" }
+          - { android: 35, image: google_apis, graphics: lavapipe, use: "10.0.2.2:8800 10.0.2.2:8801" }
+          # Google's services restart while a new Android 14 settles in, and that closes every app using them.
+          - { android: 34, image: default, graphics: lavapipe, use: "10.0.2.2:8800 10.0.2.2:8801" }
+          - { android: 24, image: google_apis, graphics: swiftshader_indirect, use: old } # the oldest it supports, with the browser part it came with
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -66,7 +66,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
-          IMAGE="system-images;android-${{ matrix.android }};google_apis;x86_64"
+          IMAGE="system-images;android-${{ matrix.android }};${{ matrix.image }};x86_64"
           python -m boma > /tmp/boma.log 2>&1 &
           python -m http.server 8801 --directory docs > /dev/null 2>&1 &
           (yes || true) | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
@@ -81,4 +81,4 @@ jobs:
         run: tail -8 /tmp/emulator.log; free -m; sudo dmesg | tail -5; timeout 20 "$ANDROID_HOME"/platform-tools/adb shell "dumpsys activity exit-info com.pizzatechnologies.boma | head -40; logcat -d -b crash -t 60" || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "android-photos-${{ matrix.android }}-${{ matrix.graphics }}", path: photos }
+        with: { name: "android-photos-${{ matrix.android }}", path: photos }

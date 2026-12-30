@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.WindowInsets;
+import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceError;
@@ -118,6 +119,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onPause() {
         web.onPause();
+        // Android writes cookies down only now and then. Without this, closing the app soon after signing in signs you out.
+        CookieManager.getInstance().flush();
         super.onPause();
     }
 
