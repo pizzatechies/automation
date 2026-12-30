@@ -143,7 +143,7 @@ async def test_a_visit_goes_the_same_way(demo, tmp_path):
     looks = ["overview", "devices", "new-devices", "rules", "log", "connections", "connecting/practice:hue"]
     looks += [f"systems?q={words}" for words in (
         "", "hue", "tapo", "Smart%20Life", "google%20home", "sonoff%20switch", "ring", "ikea", "tr%C3%A5dfri", "e", "zz", "a.%20o",
-        "homekit", "aqara", "lamp", "tv", "%2B")]
+        "homekit", "aqara", "lamp", "tapo%20plugs", "ring%20doorbell", "my%20smart%20lights", "zz%20lights", "tv", "%2B")]
     calls = [("GET", look, None) for look in looks]
     for path, body in post:
         calls += [("POST", path, body), ("GET", "devices", None), ("GET", "overview", None), ("GET", "log", None),
@@ -191,6 +191,11 @@ SAID = [
     ("turn off the fridge", "waiting for your OK", {}, ["Turn off Fridge (Kitchen)"]),
     ("set the heating to 22", "waiting for your OK", {}, ["Set Lounge heater to 22°"]),
     ("add the bedside lamp", "waiting for your OK", {}, ["Add Bedside lamp"]),
+    ("connect my Philips Hue", "press Connect a system", {}, []),
+    ("add my tapo plugs", "To connect Tapo", {}, []),
+    ("connect smart life", "To connect Tuya and Smart Life", {}, []),
+    ("connect to google home", "Speakers and Chromecasts connect with Google Cast", {}, []),
+    ("add a swimming pool", "I haven't found “swimming pool”", {}, []),
     ("What’s still on?", "The lounge lamp, the TV, the kitchen light, the fridge and the bedroom light are on.", {}, []),
     ("what's on upstairs?", "The bedroom light is on upstairs.", {}, []),
     ("is the front door locked?", "The front door is locked.", {}, []),

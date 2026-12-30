@@ -11,6 +11,32 @@ services:
       - /etc/localtime:/etc/localtime:ro
       - /run/dbus:/run/dbus:ro # Bluetooth
 
+  # Lets Home Assistant use Matter devices. Its address is ws://localhost:5580/ws. Matter needs IPv6 on your home network.
+  matter:
+    profiles: [matter]
+    image: ghcr.io/matter-js/matterjs-server:stable
+    restart: unless-stopped
+    network_mode: host
+    read_only: true
+    environment:
+      LISTEN_ADDRESS: 127.0.0.1 # only this computer may talk to it
+    volumes:
+      - matter-data:/data
+
+  # Lets Home Assistant use a Z-Wave USB stick. Set ZWAVE_STICK in .env, then open http://<this computer's address>:8091
+  zwave:
+    profiles: [zwave]
+    image: zwavejs/zwave-js-ui:latest
+    restart: unless-stopped
+    stop_signal: SIGINT
+    ports:
+      - 8091:8091 # its own page
+      - 127.0.0.1:3000:3000 # Home Assistant, on this computer only
+    devices:
+      - ${ZWAVE_STICK:-/dev/null}:/dev/zwave
+    volumes:
+      - zwave-data:/usr/src/app/store
+
   boma:
     build: .
     restart: unless-stopped
@@ -23,3 +49,5 @@ services:
 
 volumes:
   boma-data:
+  matter-data:
+  zwave-data:

@@ -22,13 +22,20 @@ on your home Wi-Fi, and it does it.
 
 Boma works through [Home Assistant](https://www.home-assistant.io), free software that runs on a computer in your home.
 If Home Assistant can control a device, Boma can too. That covers most Wi-Fi, Bluetooth, Zigbee, Z-Wave and Matter
-brands. [Search the list](https://www.home-assistant.io/integrations/) for yours.
+brands: Philips Hue, Tuya and Smart Life, TP-Link Tapo, Google Nest, Amazon Echo, SmartThings, Samsung, LG, Sonos and over
+a thousand more. To find yours, open the House tab and press **Connect a system**.
 
 Boma can use lights, switches, plugs, fans, heating and cooling, blinds, garage doors and gates, locks, TVs and
-speakers, robot vacuums, buttons, scenes, sirens, humidifiers, water valves and alarms. It can read sensors.
+speakers, robot vacuums, washing machine programs, remotes, buttons, scenes, sirens, humidifiers, water valves and alarms.
+It can read sensors and the weather.
 
-It can't control a device that has no connection at all, or one whose maker blocks other apps. A smart plug often solves
-the first case.
+Some things it can't do:
+
+- **No connection.** A device with no Wi-Fi, Bluetooth or other radio can't be reached. A smart plug often solves that.
+- **Makers that block other apps.** Some brands only work with their own app. The search says so for the well-known ones.
+- **Google Home and Alexa** are remote controls, like Boma. Connect each brand to Boma directly instead. Their speakers do
+  connect.
+- **Set up by file.** Some older systems can only be set up by editing a file in Home Assistant. The search marks these.
 
 **[Try the live demo](https://pizzatechnologies.dpdns.org/apps/boma/)** in your browser. It is a practice house, and it reads
 simple requests without the AI.
@@ -82,8 +89,7 @@ or Windows can't reach the Bluetooth radio.
    docker compose up --build -d
    ```
 
-2. Open `http://<that computer's address>:8123` and set up Home Assistant. Add your devices and put them in rooms.
-   Already have Home Assistant? Set `HOME_ASSISTANT_URL` in `.env` to its address and start only `boma`.
+2. Open `http://<that computer's address>:8123` and make your Home Assistant account. Already have Home Assistant? Set `HOME_ASSISTANT_URL` in `.env` to its address and start only `boma`.
 3. In Home Assistant, open your profile, then Security, then Long-lived access tokens, and create one. Use an
    administrator's account.
 4. Put the token in `.env` after `HOME_ASSISTANT_TOKEN=`, then restart Boma.
@@ -94,6 +100,8 @@ or Windows can't reach the Bluetooth radio.
 
 5. Open `http://<that computer's address>:8800` on your phone. From the browser's menu, choose Add to Home Screen. Or
    install the Boma app and type that address in it.
+6. On the House tab, press **Connect a system** and search for each brand you have. Boma asks for what it needs, such as a
+   code from the device or your account with its maker. Then give the devices rooms in Home Assistant.
 
 To see the password again:
 
@@ -103,6 +111,34 @@ docker compose exec boma cat /data/password.txt
 
 **Name plugs after what is plugged into them.** Boma knows to be careful with "Heater plug" or "Fridge plug". It can't
 know what is behind "Plug 3".
+
+## Matter, Zigbee and Z-Wave
+
+These need something extra before you press Connect a system. If you run Home Assistant OS, it adds the helper programs
+itself, so skip the commands here.
+
+- **Matter.** Start the helper, then choose Matter in Boma. The address it asks for is already filled in. Your router needs
+  IPv6 turned on. Devices that use Thread also need a Thread border router, such as a Google Nest Hub or HomePod mini.
+
+  ```bash
+  docker compose --profile matter up -d
+  ```
+
+- **Zigbee.** Plug in a Zigbee USB stick, restart Home Assistant and choose Zigbee in Boma. Nothing else to run.
+- **Z-Wave.** Plug in a Z-Wave USB stick, find its name with the first command, and put the full name in `.env` after
+  `ZWAVE_STICK=`. Then start the helper.
+
+  ```bash
+  ls /dev/serial/by-id/
+  ```
+
+  ```bash
+  docker compose --profile zwave up -d
+  ```
+
+  Open `http://<that computer's address>:8091`. In its settings, set the serial port to `/dev/zwave`, create the security
+  keys, turn on the server under Home Assistant, and turn on a password, because anyone on your Wi-Fi can open that page.
+  Then choose Z-Wave in Boma. New Z-Wave devices are paired in Home Assistant, which shows a code to check.
 
 ## Phone apps
 
@@ -148,8 +184,9 @@ Rules are stored in Home Assistant, so they work when the internet is down and e
 
 - **Safety.** Don't rely on Boma for smoke alarms, medical equipment or anything where a mistake could hurt someone.
 - **Privacy.** When you chat, your message and the names, rooms and states of your devices go to Anthropic, which makes
-  Claude. The model Boma uses by default requires Anthropic to keep that data for 30 days. Your password and Home
-  Assistant token are never sent. The other tabs send nothing.
+  Claude. So do the names of the systems you connected. The model Boma uses by default requires Anthropic to keep that data
+  for 30 days. Your password, your Home Assistant token and what you type when you connect a system are never sent. The
+  other tabs send nothing.
 - **Cost.** Boma and Home Assistant are free. Claude is billed by use, per message, to your own account. For cheaper
   messages, change `BOMA_MODEL` in `.env`. You can set a monthly limit in the Claude Console.
 - **Keep it at home.** Boma is made for your home network. Don't open its port to the internet. To use it while you're

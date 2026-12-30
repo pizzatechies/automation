@@ -22,7 +22,8 @@ Bluetooth, controlled by typing in plain words on a phone.
 
 - Controlling devices whose maker allows no outside control (a smart plug is the workaround).
 - Accounts, billing or support for many customers. One home, one shared password.
-- Replacing Home Assistant's own screens for complicated device set-up.
+- Replacing every Home Assistant screen. Boma connects and disconnects systems; their finer settings, pairing Z-Wave
+  devices and giving devices rooms stay in Home Assistant.
 - Voice, camera viewing, phone notifications.
 
 ## What would make it a failure
@@ -54,7 +55,22 @@ The owner approved the first on 2026-12-30.
 - **A home password** protects the page, since anyone on the Wi-Fi could otherwise open it.
 - **The House tab has simple on/off switches**, so the home stays usable when the AI is off or offline.
 
+## Connecting systems (added 2026-12-30)
+
+The owner asked that Boma connect to all smart home systems.
+
+- **Boma draws Home Assistant's own set-up questions.** Each system describes its steps as data, so one page covers all
+  of them, including ones added later. What it can't draw, it hands over with a link to Home Assistant.
+- **Search uses the names people know.** "Smart Life", "Chromecast" or "tapo plugs" find the right system, and brands that
+  can't be connected directly get a sentence on what to do instead.
+- **Only a person connects a system.** The AI can look a name up and say where to press. It has no tool that connects
+  anything, and it never asks for a password.
+- **Answers are passed on and forgotten.** What someone types goes to Home Assistant and isn't stored or logged by Boma.
+- **Matter and Z-Wave need helper programs.** Both are optional parts of `compose.yaml`, reachable only from the computer
+  itself. The Z-Wave one also has a page of its own.
+
 ## Data that leaves the house
 
-Messages typed to Boma, and device names, rooms and states, go to Anthropic when the AI is used.
+Messages typed to Boma, device names, rooms and states, and the names of connected systems go to Anthropic when the AI
+is used.
 Home location, the Home Assistant token and the password never do.

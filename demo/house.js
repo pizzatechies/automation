@@ -4,7 +4,7 @@
 
 import DATA from "./data.js";
 
-export const { COMMANDS, AI_OFF, COLOR_NAMES } = DATA;
+export const { COMMANDS, AI_OFF, COLOR_NAMES, UNKNOWN_SYSTEM } = DATA;
 export const AI = "Boma AI";
 const DEVICE_TTL = 5 * 60;
 const OTHER_TTL = 24 * 3600;
@@ -434,28 +434,31 @@ const order = (a, b) => { for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i
 const systemById = new Map(DATA.SYSTEMS.map((s) => [s.id, s]));
 const pick = (ids) => ids.map((id) => systemById.get(id)).filter(Boolean);
 
-function search(words) {
-  const wanted = simple(words);
-  let note = null, found;
-  if (!wanted) found = pick(DATA.POPULAR);
-  else {
-    let scored = [];
-    for (const s of DATA.SYSTEMS) {
-      const name = simple(s.name), rest = ` ${simple(`${s.maker} ${s.id}`)} ${DATA.ALSO_CALLED[s.id] ?? ""}`;
-      const score = name === wanted ? 0 : name.startsWith(wanted) ? 1 : ` ${name}`.includes(` ${wanted}`) ? 2
-        : rest.includes(` ${wanted}`) ? 3
-          : wanted.length > 2 && name.replaceAll(" ", "").includes(wanted.replaceAll(" ", "")) ? 4 : null;
-      const popular = DATA.POPULAR.indexOf(s.id);
-      if (score !== null) scored.push([score, popular < 0 ? 999 : popular, s.name.toLowerCase(), s.id]);
-    }
-    if (scored.some(([score]) => score < 4)) scored = scored.filter(([score]) => score < 4);
-    found = pick(scored.sort(order).map((s) => s[3]));
-    const known = DATA.SYSTEM_NOTES.find(([pattern]) => new RegExp(`\\b(?:${pattern})\\b`).test(wanted));
-    if (known) {
-      const first = pick(known[2]);
-      note = known[1];
-      found = [...first, ...found.filter((s) => !first.includes(s))];
-    }
+function matches(wanted) {
+  if (!wanted) return [null, []];
+  let scored = [];
+  for (const s of DATA.SYSTEMS) {
+    const name = simple(s.name), rest = ` ${simple(`${s.maker} ${s.id}`)} ${DATA.ALSO_CALLED[s.id] ?? ""}`;
+    const score = name === wanted ? 0 : name.startsWith(wanted) ? 1 : ` ${name}`.includes(` ${wanted}`) ? 2
+      : rest.includes(` ${wanted}`) ? 3
+        : wanted.length > 2 && name.replaceAll(" ", "").includes(wanted.replaceAll(" ", "")) ? 4 : null;
+    const popular = DATA.POPULAR.indexOf(s.id);
+    if (score !== null) scored.push([score, popular < 0 ? 999 : popular, s.name.toLowerCase(), s.id]);
+  }
+  if (scored.some(([score]) => score < 4)) scored = scored.filter(([score]) => score < 4);
+  const found = pick(scored.sort(order).map((s) => s[3]));
+  const known = DATA.SYSTEM_NOTES.find(([pattern]) => new RegExp(`\\b(?:${pattern})\\b`).test(wanted));
+  if (!known) return [null, found];
+  const first = pick(known[2]);
+  return [known[1], [...first, ...found.filter((s) => !first.includes(s))]];
+}
+
+export function search(words) {
+  const typed = simple(words);
+  let note = null, found = pick(DATA.POPULAR);
+  if (typed) {
+    [note, found] = matches(typed);
+    if (!found.length) [note, found] = matches(typed.split(" ").filter((w) => !DATA.EVERYDAY.includes(w)).join(" "));
     if (!found.length) [note, found] = [DATA.UNKNOWN_SYSTEM, pick(DATA.BY_STANDARD)];
   }
   return { note, total: DATA.SYSTEMS.length, more: Math.max(0, found.length - DATA.SYSTEMS_SHOWN), practice: true,

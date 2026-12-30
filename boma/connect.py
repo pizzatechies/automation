@@ -122,34 +122,50 @@ def simple(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
+# Left out when the whole phrase matches nothing, so that "tapo plugs" finds Tapo.
+EVERYDAY = frozenset("""
+    a an the my our some smart wifi wi fi bluetooth home house device devices system systems app brand hub bridge gateway
+    light lights bulb bulbs lamp lamps strip strips plug plugs socket sockets outlet outlets switch switches dimmer sensor sensors
+    camera cameras cam doorbell doorbells bell alarm lock locks door doors garage gate curtain curtains blind blinds shade shades
+    thermostat thermostats heater heating boiler ac aircon air conditioner conditioning fan fans purifier humidifier
+    vacuum vacuums robot cleaner mower tv tvs television televisions speaker speakers soundbar washing machine washer dryer
+    dishwasher fridge freezer oven kettle appliance appliances kit starter indoor outdoor
+""".split())
+
+
 def search(systems: list[System], words: str, connected: set[str]) -> dict[str, Any]:
     """What to show for what someone typed: the best matches first, and anything they should know."""
-    wanted, rank, by_id = simple(words), {domain: i for i, domain in enumerate(POPULAR)}, {s.id: s for s in systems}
-    note, found = None, []
-    if not wanted:
-        found = [by_id[i] for i in POPULAR if i in by_id]
-    else:
-        scored = []
-        for s in systems:
-            name, rest = simple(s.name), f" {simple(f'{s.maker} {s.id}')} {ALSO_CALLED.get(s.id, '')}"
-            score = (0 if name == wanted else 1 if name.startswith(wanted) else 2 if f" {wanted}" in f" {name}"
-                     else 3 if f" {wanted}" in rest
-                     else 4 if len(wanted) > 2 and wanted.replace(" ", "") in name.replace(" ", "") else None)
-            if score is not None:
-                scored.append((score, rank.get(s.id, 999), s.name.lower(), s.id))
-        if any(score < 4 for score, *_ in scored):
-            scored = [found for found in scored if found[0] < 4]  # "ring" is not "monitoring"
-        found = [by_id[i] for *_, i in sorted(scored)]
-        for pattern, words_, show in NOTES:
-            if re.search(rf"\b(?:{pattern})\b", wanted):
-                first = [by_id[i] for i in show if i in by_id]
-                note, found = words_, first + [s for s in found if s not in first]
+    typed, by_id = simple(words), {s.id: s for s in systems}
+    note, found = None, [by_id[i] for i in POPULAR if i in by_id]
+    if typed:
+        for wanted in (typed, " ".join(w for w in typed.split() if w not in EVERYDAY)):
+            note, found = _matches(systems, by_id, wanted) if wanted else (None, [])
+            if found:
                 break
-        if not found:
+        else:
             note, found = UNKNOWN, [by_id[i] for i in BY_STANDARD if i in by_id]
     return {"note": note, "total": len(systems), "more": max(0, len(found) - SHOWN),
             "systems": [asdict(s) | {"connected": s.via in connected, "pairs": s.via in PAIRS and s.via in connected}
                         for s in found[:SHOWN]]}
+
+
+def _matches(systems: list[System], by_id: dict[str, System], wanted: str) -> tuple[str | None, list[System]]:
+    rank, scored = {domain: i for i, domain in enumerate(POPULAR)}, []
+    for s in systems:
+        name, rest = simple(s.name), f" {simple(f'{s.maker} {s.id}')} {ALSO_CALLED.get(s.id, '')}"
+        score = (0 if name == wanted else 1 if name.startswith(wanted) else 2 if f" {wanted}" in f" {name}"
+                 else 3 if f" {wanted}" in rest
+                 else 4 if len(wanted) > 2 and wanted.replace(" ", "") in name.replace(" ", "") else None)
+        if score is not None:
+            scored.append((score, rank.get(s.id, 999), s.name.lower(), s.id))
+    if any(score < 4 for score, *_ in scored):
+        scored = [found for found in scored if found[0] < 4]  # "ring" is not "monitoring"
+    found = [by_id[i] for *_, i in sorted(scored)]
+    for pattern, words, show in NOTES:
+        if re.search(rf"\b(?:{pattern})\b", wanted):
+            first = [by_id[i] for i in show if i in by_id]
+            return words, first + [s for s in found if s not in first]
+    return None, found
 
 
 def known_systems() -> list[System]:
@@ -522,7 +538,13 @@ class Connector:
             raise HouseError("Boma doesn't know that system.")
         if not system.here:
             return by_file(system.name, system.via)
-        if system.via in PAIRS and any(e["domain"] == system.via for e in await self._entries()):
+        hubs = [e for e in await self._entries() if e["domain"] == system.via] if system.via in PAIRS else []
+        if hubs and not any(e["state"] == "loaded" for e in hubs):
+            name, why = await self._name(system.via), next((e["reason"] for e in hubs if e.get("reason")), "")
+            return self._stop(system.via, name, f"{name} was set up before, but it isn’t working now{f': {why}' if why else ''}. Check "
+                              "that its stick or helper program is plugged in and running. Then find it under Connected systems on "
+                              "the House tab and press Try again.", system.via, "hub")
+        if hubs:
             return await self._pair(system.via)
         return await self._start(system.via)
 

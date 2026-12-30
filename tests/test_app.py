@@ -164,6 +164,32 @@ async def test_adding_a_found_device_by_hand(page):
     assert len((await page.get("/api/new-devices")).json()["devices"]) == len(found) - 1
 
 
+async def test_connecting_a_system_in_the_practice_house(page):
+    found = (await page.get("/api/systems", params={"q": "hue"})).json()
+    assert found["systems"][0]["id"] == "hue" and found["practice"] is True
+    step = (await page.post("/api/systems/hue")).json()
+    assert step["type"] == "form" and "practice house" in step["text"]
+    assert (await page.post(f"/api/connecting/{step['key']}", json={"answers": {}})).json()["type"] == "done"
+    assert "Philips Hue lamp" in [d["name"] for d in (await page.get("/api/devices")).json()["devices"]]
+    [row] = (await page.get("/api/connections")).json()["connections"]
+    assert row["name"] == "Philips Hue" and row["ok"]
+    assert (await page.post(f"/api/connections/{row['id']}", json={"do": "disconnect"})).status_code == 200
+    assert (await page.get("/api/connections")).json()["connections"] == []
+    assert "Philips Hue lamp" not in [d["name"] for d in (await page.get("/api/devices")).json()["devices"]]
+    log = [e["what"] for e in (await page.get("/api/log")).json()["entries"]]
+    assert log[:2] == ["Disconnect Philips Hue", "Connect Philips Hue"]
+
+
+async def test_connecting_is_locked_and_wrong_requests_are_explained(app, page):
+    async with browser(app) as stranger:
+        for path in ("/api/systems?q=hue", "/api/connections", "/api/connecting/practice:hue"):
+            assert (await stranger.get(path)).status_code == 401
+        for path in ("/api/systems/hue", "/api/connecting/practice:hue", "/api/connections/hue", "/api/connecting/practice:hue/close"):
+            assert (await stranger.post(path, json={})).status_code == 401
+    assert (await page.post("/api/systems/nothing")).json()["error"] == "Boma doesn't know that system."
+    assert (await page.post("/api/connections/hue", json={"do": "explode"})).status_code == 422
+
+
 async def test_the_off_switch(page, claude):
     await page.post("/api/ai", json={"enabled": False})
     [event] = lines(await page.post("/api/chat", json={"text": "hello"}))

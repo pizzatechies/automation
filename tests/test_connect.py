@@ -17,6 +17,7 @@ DESCRIBED = {"core": {"integration": {
     "spotty": {"name": "Spotty", "integration_type": "service", "config_flow": True},
     "zha": {"name": "Zigbee Home Automation", "integration_type": "hub", "config_flow": True},
     "matter": {"name": "Matter", "integration_type": "hub", "config_flow": True},
+    "zwave_js": {"name": "Z-Wave", "integration_type": "hub", "config_flow": True},
     "old": {"name": "Old Thing", "integration_type": "hub", "config_flow": False}}}, "custom": {}}
 
 
@@ -63,6 +64,13 @@ def test_brands_are_found_by_the_names_people_use():
     assert {words: names(words)[0] for words in first} == first
     assert "Aqara with Zigbee" in names("aqara") and "Victron Remote Monitoring" not in names("ring")
     assert names("SmartThings") == names("smart things")
+
+
+@pytest.mark.parametrize("words, name", [
+    ("tapo plugs", "Tapo"), ("Philips Hue lights", "Philips Hue"), ("ring doorbell", "Ring"), ("my smart life bulbs", "Tuya and Smart Life"),
+    ("nest thermostat", "Google Nest"), ("LG washing machine", "LG"), ("sonos speaker", "Sonos"), ("yale smart lock", "Yale")])
+def test_everyday_words_do_not_hide_a_brand(words, name):
+    assert names(words)[0].startswith(name)
 
 
 def test_an_unknown_brand_gets_a_way_forward():
@@ -170,6 +178,13 @@ async def test_pairing_a_zigbee_device():
     assert (await c.step("pair:zha"))["found"] == ["New bulb"]
     await c.cancel("pair:zha")
     assert house.asked[-1][1]["service_data"] == {"duration": 0}  # closing the page closes the network again
+
+
+async def test_a_hub_that_stopped_working_is_not_called_connected():
+    house = FakeHouse()
+    house.entries = [{"domain": "zwave_js", "entry_id": "z", "state": "setup_retry", "title": "Stick", "reason": "Failed to connect"}]
+    page = await Connector(house).connect("zwave_js")
+    assert page["type"] == "stop" and "isn’t working now: Failed to connect" in page["text"]
 
 
 async def test_pairing_a_matter_device():

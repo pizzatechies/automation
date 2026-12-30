@@ -98,6 +98,15 @@ async def test_a_rule_becomes_a_card(brain, claude):
     assert card["lines"] == ["When Amina arrives home", "Only if it is dark outside", "Turn on Hall light"]
 
 
+async def test_connecting_a_system_is_left_to_the_person(brain, claude):
+    claude.script = [tools(("find_system", {"name": "tapo"})), text("Open the House tab and press Connect a system, then choose Tapo.")]
+    assert "Connect a system" in reply(await ask(brain, "connect my tapo plugs"))
+    [found] = claude.results(1)
+    assert found["found"][0]["name"] == "Tapo"
+    assert not [t["name"] for t in TOOLS if "connect" in t["name"] or "password" in json.dumps(t)]
+    assert await brain.steward.house.connector.connections() == []
+
+
 async def test_mistakes_in_a_tool_call_go_back_to_the_ai(brain, claude):
     claude.script = [tools(("control_devices", {"actions": [{"device": "x"}]}), ("made_up_tool", {})), text("Sorry")]
     await ask(brain)

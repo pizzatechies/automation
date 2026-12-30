@@ -45,6 +45,7 @@ def tables() -> dict:
         "BY_STANDARD": connect.BY_STANDARD,
         "SYSTEM_NOTES": connect.NOTES,
         "UNKNOWN_SYSTEM": connect.UNKNOWN,
+        "EVERYDAY": sorted(connect.EVERYDAY),
         "SYSTEMS_SHOWN": connect.SHOWN,
         "PRETEND_CONNECT": connect.PRETEND_CONNECT,
         "GUIDES": connect.GUIDES,
