@@ -1,0 +1,10 @@
+{
+  "domain": "boma_test",
+  "name": "Boma test devices",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://pizzatechnologies.dpdns.org",
+  "iot_class": "calculated",
+  "requirements": [],
+  "version": "1.0.0"
+}

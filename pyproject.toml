@@ -1,0 +1,33 @@
+[project]
+name = "boma"
+version = "1.0.0"
+description = "Boma, the home AI. Powered by Pizza Technologies."
+requires-python = ">=3.12"
+dependencies = [
+  "aiohttp>=3.10,<4",
+  "anthropic>=2.25,<3",
+  "fastapi>=0.115,<1",
+  "pydantic>=2.8,<3",
+  "uvicorn>=0.30,<1",
+]
+
+[project.urls]
+Homepage = "https://pizzatechnologies.dpdns.org"
+
+[project.optional-dependencies]
+dev = ["httpx>=0.27", "pytest>=8", "pytest-asyncio>=1"]
+
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["boma"]
+
+[tool.setuptools.package-data]
+boma = ["web/*", "web/icons/*", "web/fonts/*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

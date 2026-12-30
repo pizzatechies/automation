@@ -1,0 +1,7 @@
+# A throwaway Home Assistant for Boma's tests: made-up devices, no real ones.
+default_config:
+demo:
+boma_test:
+automation: !include automations.yaml
+http:
+  server_port: 8199
