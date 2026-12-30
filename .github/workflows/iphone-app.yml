@@ -40,8 +40,11 @@ jobs:
         with: { name: iphone-unsigned, path: Boma-unsigned.ipa, if-no-files-found: error }
 
   try-iphone:
-    runs-on: macos-latest
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-latest, macos-15-intel] } # GitHub sometimes runs short of one kind
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -60,4 +63,4 @@ jobs:
         run: xcrun xcresulttool export attachments --path /tmp/result.xcresult --output-path photos
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: iphone-photos, path: photos }
+        with: { name: "iphone-photos-${{ matrix.mac }}", path: photos }
