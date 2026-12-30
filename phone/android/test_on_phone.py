@@ -40,7 +40,15 @@ def words_on(node: dict) -> str:
 
 def see(words: str, seconds: int = 40, kind: str = "", exact: bool = False) -> dict:
     end = time.time() + seconds
+    refresh = time.time() + 20
     while time.time() < end:
+        if time.time() > refresh:
+            # On Android 14 and 15 the list of what is on the screen can go stale while the screen itself is right.
+            print(f"Leaving the app and coming back, because {words!r} isn't listed yet.", flush=True)
+            adb("shell", "input", "keyevent", "KEYCODE_HOME")
+            time.sleep(2)
+            adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+            refresh = end = time.time() + 30
         nodes = screen()
         for node in nodes:
             here = words == node.get("text") or words == node.get("content-desc") if exact else words in words_on(node)
