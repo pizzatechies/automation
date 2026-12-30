@@ -25,11 +25,19 @@ final class BomaUITests: XCTestCase {
 
     private func type(_ words: String, into field: XCUIElement, line: UInt = #line) {
         XCTAssertTrue(field.waitForExistence(timeout: 20), "No field to type in", line: line)
-        field.tap()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap() // after the last letter
         if let old = field.value as? String, !old.isEmpty {
             field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
         }
         field.typeText(words)
+    }
+
+    /// Leaves the app the way people do, then starts it from nothing.
+    private func reopen() {
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.terminate()
+        app.launch()
     }
 
     func test1PracticeHouse() {
@@ -49,8 +57,7 @@ final class BomaUITests: XCTestCase {
         press("House")
         see("Upstairs")
         photo("4-practice-house")
-        app.terminate()
-        app.launch()
+        reopen()
         see("Nothing here is real")
         app.webViews.links["Connect your home"].firstMatch.tap()
         see("Don’t have Boma at home yet?")
@@ -78,8 +85,7 @@ final class BomaUITests: XCTestCase {
         press("House")
         see("Upstairs")
         photo("6-home")
-        app.terminate()
-        app.launch()
+        reopen()
         press("House")
         see("Open a different home")
         app.webViews.links["Open a different home"].firstMatch.tap()
