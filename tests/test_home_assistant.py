@@ -6,7 +6,7 @@ import os
 import pytest
 
 from boma.catalog import Action
-from boma.home_assistant import HomeAssistantHouse
+from boma.home_assistant import HomeAssistantHouse, _name_of
 from boma.house import HouseError
 from boma.rules import Rule
 from boma.steward import Steward
@@ -65,6 +65,14 @@ async def test_the_kinds_of_device_in_a_real_house(steward):
     assert devices["media_player.living_room"].details["volume_percent"] == 20
     assert devices["climate.hvac"].details["temperature"] == 20
     assert not any("latitude" in d.details for d in devices.values())
+
+
+@pytest.mark.parametrize("entry, hardware, name", [
+    ({"original_name": None}, {"name": "Porch lamp"}, "Porch lamp"), ({"original_name": "Power"}, {"name": "Plug"}, "Plug Power"),
+    ({"original_name": "Plug power"}, {"name": "Plug"}, "Plug power"), ({"name": "Mine", "original_name": "x"}, {"name": "Plug"}, "Mine"),
+    ({"original_name": None}, {"name": "Plug", "name_by_user": "Kettle"}, "Kettle"), ({}, {}, "")])
+def test_an_offline_device_keeps_a_readable_name(entry, hardware, name):
+    assert _name_of(entry, hardware) == name
 
 
 @real

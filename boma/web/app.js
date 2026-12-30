@@ -100,8 +100,8 @@ $("sign-in").addEventListener("submit", async (event) => {
 
 // In the phone app, the way back to its first screen, where you choose which home to open.
 const inApp = navigator.userAgent.includes("BomaApp") && !document.querySelector(".demo");
-const otherHome = () => inApp && el("p", { class: "hint other-home" }, `This phone opens ${location.host}. `,
-  el("a", { href: "boma-app:home" }, "Open a different home"));
+const otherHome = () => (inApp ? el("p", { class: "hint other-home" }, `This phone opens ${location.host}. `,
+  el("a", { href: "boma-app:home" }, "Open a different home")) : "");
 if (inApp) $("sign-in").after(otherHome());
 
 // --- moving around ---------------------------------------------------
@@ -345,9 +345,9 @@ function layHouse() {
   const kept = $("house").scrollTop;
   $("house").replaceChildren(
     stacked.length ? drawing(inside, outside, devices)
-      : devices.length ? el("p", { class: "hint tip" }, "Give your devices rooms in Home Assistant and Boma will draw your home here.") : "",
-    devices.length ? el("p", { class: "connect-line" }, el("button", { class: "primary", onclick: openSheet }, "Connect a system"),
-      el("span", { class: "hint" }, "Philips Hue, Tapo, Zigbee and over a thousand more")) : "",
+      : devices.length ? el("div", { class: "house-top" }, el("p", { class: "scene-line" }, howMany(devices)), connectButton()) : "",
+    devices.length && !stacked.length ? el("p", { class: "hint tip" },
+      "Give your devices rooms in Home Assistant and Boma will draw your home here.") : "",
     found.length ? el("section", { class: "room found" }, el("h3", {}, "Found nearby"), el("ul", {}, found.map((n) =>
       el("li", {}, el("div", {}, el("b", {}, n.name), el("span", {}, `${n.maker}, found by ${n.found_by}`)),
         el("button", { "aria-label": `Add ${n.name}`, onclick: press(() => addFound(n)) }, "Add"))))) : "",
@@ -355,18 +355,22 @@ function layHouse() {
     loose.length ? room(stacked.length ? "People and everything else" : "Devices", loose) : "",
     devices.length ? "" : el("div", { class: "empty" }, el("h2", {}, "No devices yet"),
       el("p", {}, "Connect the systems you own and their devices will show up here."),
-      el("button", { class: "primary", onclick: openSheet }, "Connect a system")),
+      connectButton("primary")),
     connected(state.connections),
     otherHome(),
   );
   $("house").scrollTop = kept;
 }
 
+const connectButton = (kind = "") => el("button", { class: kind, onclick: openSheet }, "Connect a system");
+const howMany = (devices) => {
+  const on = devices.filter(lit).length;
+  return on ? `${on} ${on === 1 ? "thing is" : "things are"} on` : "Everything is off";
+};
 const slug = (name) => `room-${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}`;
 
 // The home itself: floors stacked under a roof, each room a window that glows when its lights are on.
 function drawing(inside, outside, devices) {
-  const on = devices.filter(lit).length;
   const windowFor = ([name, things]) => {
     const glows = things.some((d) => d.kind === "light" && d.state === "on");
     const count = things.filter(lit).length;
@@ -379,7 +383,7 @@ function drawing(inside, outside, devices) {
     }, el("span", { class: "glass", "aria-hidden": true }), el("b", {}, name), el("small", {}, words));
   };
   return el("div", { class: "scene" },
-    el("p", { class: "scene-line" }, on ? `${on} ${on === 1 ? "thing is" : "things are"} on` : "Everything is off"),
+    el("div", { class: "house-top" }, el("p", { class: "scene-line" }, howMany(devices)), connectButton()),
     el("div", { class: "building" }, el("div", { class: "roof", "aria-hidden": true }),
       inside.map(([floor, rooms]) => el("div", { class: "floor" }, floor ? el("h2", {}, floor) : null,
         el("div", { class: "panes" }, [...rooms].map(windowFor))))),

@@ -179,7 +179,10 @@ input, textarea, select {
 
 /* The house */
 .scene { padding: .75rem 0 0; margin: 0 auto 1.5rem; max-width: 34rem; }
-.scene-line { font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; margin-bottom: .75rem; }
+.house-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .9rem;
+  max-width: 34rem; margin: 0 auto .75rem; }
+.house-top button { padding-inline: .75rem; }
+.scene-line { font-size: 1.375rem; font-weight: 700; letter-spacing: -.01em; margin: 0; }
 .building { position: relative; margin: 0 .75rem; }
 .roof { height: clamp(3.5rem, 15vw, 5.5rem); margin: 0 -.75rem; position: relative; }
 .roof::before, .roof::after { content: ""; position: absolute; inset: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
@@ -218,7 +221,6 @@ input, textarea, select {
 .room select, .set input { width: auto; max-width: 100%; margin-top: .35rem; }
 .set { display: flex; gap: .5rem; align-items: end; }
 .set input { width: 7rem; }
-.connect-line { max-width: 34rem; margin: 0 auto 1.5rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }
 .connections summary { cursor: pointer; padding: .3rem 0; }
 .connections summary h3 { display: inline; border: 0; }
 .connections li { align-items: start; }

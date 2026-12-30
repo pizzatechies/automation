@@ -16,6 +16,7 @@ on your home Wi-Fi, and it does it.
 <img src="docs/images/house.png" width="250" alt="The House tab, with windows that glow where lights are on">
 <img src="docs/images/ask.png" width="250" alt="Boma asking for an OK before it unlocks the front door">
 <img src="docs/images/rules.png" width="250" alt="A saved rule, written out in plain words">
+<img src="docs/images/connect.png" width="250" alt="The list of systems to connect, from Philips Hue to Z-Wave">
 </p>
 
 ## What it can control

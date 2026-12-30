@@ -34,6 +34,12 @@ def _percent(value: Any, full: float) -> int | None:
     return round(value / full * 100) if isinstance(value, (int, float)) else None
 
 
+def _name_of(entry: dict[str, Any], hardware: dict[str, Any]) -> str:
+    """What to call a device that is offline and so doesn't say its own name."""
+    whole, part = hardware.get("name_by_user") or hardware.get("name") or "", entry.get("original_name") or ""
+    return entry.get("name") or (part if part.startswith(whole) else f"{whole} {part}").strip()
+
+
 def _details(kind: str, a: dict[str, Any]) -> dict[str, Any]:
     """The few attributes Boma uses. Everything else, such as map coordinates, stays in Home Assistant."""
     features = a.get("supported_features") or 0
@@ -236,7 +242,8 @@ class HomeAssistantHouse:
             if isinstance(attributes.get("entity_id"), (list, tuple)) and kind not in ("light", "scene"):
                 continue  # a group can hide a risky device behind a harmless name
             area = areas.get(entry.get("area_id") or hardware.get(entry.get("device_id"), {}).get("area_id")) or {}
-            name = "People at home" if entity_id == "zone.home" else attributes.get("friendly_name") or entity_id
+            name = "People at home" if entity_id == "zone.home" else attributes.get("friendly_name") or _name_of(
+                entry, hardware.get(entry.get("device_id"), {})) or entity_id
             found.append(Device(entity_id, name, kind, s["state"], area.get("name"), floors.get(area.get("floor_id")),
                                 device_class, _details(kind, attributes)))
         return found
