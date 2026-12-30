@@ -120,8 +120,8 @@ pip install . && python scripts/build_phone_web.py
 - **iPhone** (`phone/ios`): needs a Mac with Xcode. Run `xcodegen`, open `Boma.xcodeproj`, choose your Apple team and
   press Run.
 
-The [Phone apps](.github/workflows/phone-apps.yml) workflow builds both without signing them, and uses each one on a
-virtual phone.
+The [Android](.github/workflows/android-app.yml) and [iPhone](.github/workflows/iphone-app.yml) workflows build each app
+without signing it, and use it on virtual phones.
 
 ## Bluetooth
 

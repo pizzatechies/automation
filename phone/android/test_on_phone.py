@@ -16,7 +16,13 @@ photos = Path(sys.argv[1])
 
 
 def adb(*words, check=True) -> bytes:
-    return subprocess.run(["adb", *words], check=check, capture_output=True, timeout=90).stdout
+    done = subprocess.run(["adb", *words], capture_output=True, timeout=90)
+    if check and done.returncode:
+        print(f"adb {' '.join(words)} said: {done.stderr.decode().strip() or done.returncode}. Trying once more.", flush=True)
+        subprocess.run(["adb", "wait-for-device"], check=True, timeout=60)
+        time.sleep(5)
+        done = subprocess.run(["adb", *words], capture_output=True, timeout=90, check=True)
+    return done.stdout
 
 
 def screen() -> list[dict]:

@@ -1,0 +1,63 @@
+# Builds the iPhone app and uses it on a virtual iPhone.
+name: iPhone app
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["phone/web/**", "demo/**", "boma/**", "scripts/build_*.py", "phone/ios/**", ".github/workflows/iphone-app.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-app-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run: { shell: bash }
+
+env:
+  BOMA_PRACTICE: "yes"
+  BOMA_PASSWORD: mango-tree-roof
+
+jobs:
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install --quiet . && python scripts/build_phone_web.py
+      - run: brew install --quiet xcodegen && xcodebuild -version && cd phone/ios && xcodegen
+      - name: Build the IPA, unsigned
+        run: |
+          xcodebuild -project phone/ios/Boma.xcodeproj -scheme Boma -configuration Release -sdk iphoneos -derivedDataPath /tmp/phone CODE_SIGNING_ALLOWED=NO -quiet build
+          mkdir Payload && cp -R /tmp/phone/Build/Products/Release-iphoneos/Boma.app Payload/
+          lipo -info Payload/Boma.app/Boma && plutil -p Payload/Boma.app/Info.plist
+          zip -qry Boma-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: iphone-unsigned, path: Boma-unsigned.ipa, if-no-files-found: error }
+
+  try-iphone:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install --quiet . && python scripts/build_phone_web.py
+      - run: brew install --quiet xcodegen && cd phone/ios && xcodegen
+      - name: Use it on a virtual iPhone
+        run: |
+          python -m boma > /tmp/boma.log 2>&1 &
+          python -m http.server 8801 --directory docs > /dev/null 2>&1 &
+          IP=$(ipconfig getifaddr en0)
+          PHONE=$(xcrun simctl list devices available -j | python -c "import json,sys; print([d['udid'] for r, ds in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in ds if d['name'].startswith('iPhone')][-1])")
+          TEST_RUNNER_BOMA_HOME="$IP:8800" TEST_RUNNER_STRANGER="$IP:8801" xcodebuild -project phone/ios/Boma.xcodeproj -scheme Boma -destination "id=$PHONE" -derivedDataPath /tmp/phone -resultBundlePath /tmp/result.xcresult test | grep --line-buffered -E "error:|Test Case|TEST|failed|Executed"
+      - name: Collect the photos
+        if: always()
+        run: xcrun xcresulttool export attachments --path /tmp/result.xcresult --output-path photos
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: iphone-photos, path: photos }

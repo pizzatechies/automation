@@ -1,5 +1,5 @@
 """The phone apps' first screen decides which addresses may be opened. The apps themselves are tried out in
-.github/workflows/phone-apps.yml."""
+.github/workflows/android-app.yml and iphone-app.yml."""
 
 import json
 import re
