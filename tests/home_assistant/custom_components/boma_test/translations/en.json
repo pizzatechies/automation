@@ -1,0 +1,19 @@
+{
+  "title": "Boma test devices",
+  "config": {
+    "step": {
+      "user": {"title": "Pick a way", "menu_options": {"kinds": "Every kind of question", "account": "Sign in"}},
+      "kinds": {
+        "title": "Set up {model}",
+        "description": "Read [the guide](https://example.com/guide) for your **{model}**.",
+        "data": {"host": "Address", "password": "Password", "region": "Region"},
+        "data_description": {"host": "The address of your {model}"},
+        "sections": {"more": {"name": "Advanced", "data": {"channel": "Radio channel"}}}
+      }
+    },
+    "progress": {"looking": "Type {code} on the device."},
+    "error": {"invalid_auth": "That password is wrong", "taken": "That channel is taken"},
+    "abort": {"full": "The hub already has {count} homes."}
+  },
+  "selector": {"region": {"options": {"eu": "Europe", "us": "America"}}}
+}

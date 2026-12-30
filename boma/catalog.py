@@ -30,6 +30,10 @@ class Action(BaseModel):
     position_percent: float | None = Field(None, description="Curtains, blinds, doors: 0 closed, 100 open")
     speed_percent: float | None = Field(None, description="Fans: 0 to 100")
     humidity_percent: float | None = Field(None, description="Humidifiers: 0 to 100")
+    choice: str | None = Field(None, description="Choice lists: one of the device's options. TVs and speakers: one of its "
+                                                 "sources")
+    value: float | None = Field(None, description="Number settings: the new value")
+    button: str | None = Field(None, description="Remotes: the name of the button")
 
     def settings(self) -> dict[str, Any]:
         return self.model_dump(exclude={"device_id", "command"}, exclude_none=True)
@@ -55,6 +59,9 @@ _LIGHT = ("brightness_percent", "color", "warmth_kelvin")
 _ON = Command("turn_on", "Turn on", result=("on",))
 _OFF = Command("turn_off", "Turn off", result=("off",))
 _HEATS = "it can start heating"
+_CHOOSE = Command("select_option", "Set", required=("choice",), asks="Boma can't tell what this setting does")
+_SET_VALUE = Command("set_value", "Set", required=("value",), asks="Boma can't tell what this setting does")
+_PRESS = Command("press", "Press", asks="Boma can't tell what the button does")
 
 COMMANDS: dict[str, dict[str, Command]] = {
     "light": {"turn_on": Command("turn_on", "Turn on", optional=_LIGHT, result=("on",)), "turn_off": _OFF},
@@ -100,6 +107,7 @@ COMMANDS: dict[str, dict[str, Command]] = {
         "next": Command("media_next_track", "Skip to the next track on"),
         "previous": Command("media_previous_track", "Go back a track on"),
         "set_volume": Command("volume_set", "Set", required=("volume_percent",)),
+        "choose_source": Command("select_source", "Switch", required=("choice",)),
     },
     "vacuum": {
         "start": Command("start", "Start", result=("cleaning",)),
@@ -119,7 +127,17 @@ COMMANDS: dict[str, dict[str, Command]] = {
     },
     "scene": {"activate": Command("turn_on", "Activate scene", asks="a scene can change anything")},
     "script": {"run": Command("turn_on", "Run script", asks="a script can do anything")},
-    "button": {"press": Command("press", "Press", asks="Boma can't tell what the button does")},
+    "button": {"press": _PRESS},
+    "input_button": {"press": _PRESS},
+    "select": {"choose": _CHOOSE},
+    "input_select": {"choose": _CHOOSE},
+    "number": {"set_value": _SET_VALUE},
+    "input_number": {"set_value": _SET_VALUE},
+    "remote": {
+        "turn_on": _ON,
+        "turn_off": _OFF,
+        "send": Command("send_command", "Press", required=("button",), asks="Boma can't tell what the button does"),
+    },
 }
 
 # English first, then the Swahili and Kenyan-English names people really give their plugs.
@@ -226,6 +244,19 @@ def _impossible(device: Device, action: Action, command: Command) -> str:
         return f"{device.name} has no '{action.mode}' mode. It has: {', '.join(modes)}."
     if action.mode and not re.fullmatch(r"[a-z0-9_]{1,40}", action.mode):
         return f"{device.name} doesn't have that mode."
+    if action.choice is not None:
+        choices = device.details.get("sources" if device.kind == "media_player" else "options") or []
+        if not choices:
+            return f"{device.name} has nothing to choose from right now."
+        if action.choice not in choices:
+            return f"{device.name} has no '{action.choice}'. It has: {', '.join(choices[:30])}."
+    if action.value is not None:
+        low, high = device.details.get("min"), device.details.get("max")
+        if low is None or high is None or not low <= action.value <= high:
+            return (f"{device.name} doesn't say which numbers it takes." if low is None or high is None
+                    else f"{device.name} only takes {low:g} to {high:g}.")
+    if action.button is not None and not re.fullmatch(r"[A-Za-z0-9_ .+:/-]{1,60}", action.button):
+        return f"{device.name} doesn't have that button."
     return ""
 
 
@@ -274,6 +305,12 @@ def to_service(device: Device, action: Action) -> tuple[str, str, dict[str, Any]
         data["percentage"] = int(action.speed_percent)
     if action.humidity_percent is not None:
         data["humidity"] = int(action.humidity_percent)
+    if action.choice is not None:
+        data["source" if device.kind == "media_player" else "option"] = action.choice
+    if action.value is not None:
+        data["value"] = action.value
+    if action.button is not None:
+        data["command"] = [action.button]
     return device.kind, COMMANDS[device.kind][action.command].service, data
 
 
@@ -291,6 +328,12 @@ def describe(device: Device, action: Action) -> str:
         return f"{words} {name} to {action.mode}"
     if action.command == "return_to_base" or action.command == "dock":
         return f"Send {name} home"
+    if action.choice is not None:
+        return f"{words} {name} to {action.choice.replace('_', ' ')}"
+    if action.value is not None:
+        return f"{words} {name} to {action.value:g} {device.details.get('unit') or ''}".strip()
+    if action.button is not None:
+        return f"{words} {action.button.replace('_', ' ')} on {name}"
     amounts = []
     if action.temperature is not None:
         amounts.append(f"{action.temperature:g}°")
@@ -331,6 +374,13 @@ def confirmed(device: Device, action: Action) -> bool | None:
         wanted, reported = getattr(action, name), device.details.get(name)
         if wanted is not None and isinstance(reported, (int, float)):
             checks.append(abs(reported - wanted) <= (0.6 if name == "temperature" else 2))
+    if action.choice is not None and (now := device.details.get("source") if device.kind == "media_player" else device.state):
+        checks.append(now == action.choice)
+    if action.value is not None:
+        try:
+            checks.append(abs(float(device.state) - action.value) <= (device.details.get("step") or 0.01))
+        except ValueError:
+            checks.append(False)
     return all(checks) if checks else None
 
 
@@ -343,6 +393,7 @@ _BUTTONS = {  # the one obvious thing to do next, by kind: (states, command) pai
     "scene": (((), ""), "activate"),
     "script": (((), ""), "run"),
     "button": (((), ""), "press"),
+    "input_button": (((), ""), "press"),
 }
 
 

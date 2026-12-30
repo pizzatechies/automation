@@ -152,6 +152,8 @@ def state_words(device: Device, state: str) -> str:
         return {"home": "at home", "not_home": "away"}.get(state, f"at {state}")
     if device.kind == "sun":
         return {"above_horizon": "daytime", "below_horizon": "night"}.get(state, state)
+    if device.kind == "weather":
+        return {"partlycloudy": "partly cloudy"}.get(state, state.replace("-", " "))
     return state.replace("_", " ")
 
 

@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from .catalog import Action
+from .connect import PracticeConnector
 from .house import Device, HouseError, NewDevice, SavedRule
 from .rules import (AtSun, AtTime, Condition, Do, IfDaylight, IfDays, IfDevice, IfNumber, IfTime, Rule, Trigger,
                     WhenDevice, WhenNumber, WhenPerson, describe_rule)
@@ -31,7 +32,8 @@ def _furniture() -> list[Device]:
         _d("lock.front_door", "Front door", "Hall", down, "locked"),
         _d("binary_sensor.hall_motion", "Hall motion", "Hall", down, "off", "motion"),
         _d("light.lounge", "Lounge lamp", "Lounge", down, "on", **colour),
-        _d("media_player.tv", "TV", "Lounge", down, "playing", volume_percent=30),
+        _d("media_player.tv", "TV", "Lounge", down, "playing", volume_percent=30, source="Live TV",
+           sources=["Live TV", "HDMI 1", "YouTube", "Netflix"]),
         _d("cover.lounge_curtains", "Lounge curtains", "Lounge", down, "open", "curtain", position_percent=100),
         _d("climate.lounge", "Lounge heater", "Lounge", down, "off", temperature=20, current_temperature=21,
            min_temperature=7, max_temperature=30, modes=["off", "heat", "cool"]),
@@ -39,6 +41,8 @@ def _furniture() -> list[Device]:
         _d("light.kitchen", "Kitchen light", "Kitchen", down, "on", **dim),
         _d("switch.oven", "Oven", "Kitchen", down, "off"),
         _d("switch.fridge", "Fridge", "Kitchen", down, "on"),
+        _d("select.washing_machine", "Washing machine program", "Kitchen", down, "Cotton 40",
+           options=["Cotton 40", "Cotton 60", "Quick wash", "Wool", "Rinse and spin"]),
         _d("light.bedroom", "Bedroom light", "Bedroom", up, "on", **colour),
         _d("fan.bedroom", "Bedroom fan", "Bedroom", up, "off", can=["speed"], speed_percent=50),
         _d("light.study", "Study light", "Study", up, "unavailable", **dim),
@@ -82,6 +86,7 @@ class PracticeHouse:
         self._found = dict(_FOUND)
         self._tasks: set[asyncio.Task[None]] = set()
         self._ticker: asyncio.Task[None] | None = None
+        self.connector = PracticeConnector(self)
 
     def start(self) -> None:
         """Let clock-based rules run by themselves."""
@@ -121,6 +126,12 @@ class PracticeHouse:
         details = current.details | {k: v for k, v in action.settings().items() if k in current.details}
         if action.mode:
             state = action.mode
+        if action.choice is not None and device.kind == "media_player":
+            details["source"] = action.choice
+        elif action.choice is not None:
+            state = action.choice
+        if action.value is not None:
+            state = f"{action.value:g}"
         if device.kind == "cover":
             position = {"open": 100, "close": 0}.get(action.command, action.position_percent)
             if position is not None:
@@ -133,6 +144,13 @@ class PracticeHouse:
         if device_id not in self._devices:
             raise HouseError("There is nothing like that in the practice house.")
         self._change(replace(self._devices[device_id], state=state))
+
+    def bring_in(self, device: Device) -> None:
+        """A pretend system was connected, and this came with it."""
+        self._devices[device.id] = device
+
+    def take_out(self, device_id: str) -> None:
+        self._devices.pop(device_id, None)
 
     def _change(self, after: Device) -> None:
         before = self._devices[after.id]

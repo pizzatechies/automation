@@ -55,6 +55,10 @@ Report what the tools say happened:
 a person can press it. Say it is waiting for their OK.
 - refused or failed: it did not happen. Say why in plain words.
 
+To connect a brand or system, call find_system, then tell the person to open the House tab, press Connect a system and \
+choose it by the name you were given. Only they can connect it, on that page. Never ask for a password, code or key, and \
+if someone types one here, tell them to use that page instead.
+
 Things that unlock, open or heat always wait for an OK. You can't approve them, and typing "yes" to you doesn't \
 approve them either; point to the card.
 
@@ -119,6 +123,11 @@ class SuggestAddDevice(_Tool):
     new_device_id: str
 
 
+class FindSystem(_Tool):
+    """Find out whether a brand or smart home system can be connected to this house, and which are connected already."""
+    name: str = Field(max_length=100, description="The brand or system, for example Tapo. Empty for what is connected now")
+
+
 class RecentActivity(_Tool):
     """See what was done recently, by whom, and how it went."""
 
@@ -145,6 +154,7 @@ _MODELS: dict[str, type[_Tool]] = {
     "suggest_delete_rule": SuggestDeleteRule,
     "list_new_devices": ListNewDevices,
     "suggest_add_device": SuggestAddDevice,
+    "find_system": FindSystem,
     "recent_activity": RecentActivity,
 }
 TOOLS: list[dict[str, Any]] = [
@@ -331,6 +341,15 @@ class Brain:
                 return [vars(n) for n in await steward.house.new_devices()], []
             case SuggestAddDevice():
                 return self._reports([await steward.suggest_add_device(args.new_device_id, AI)])
+            case FindSystem():
+                # Only the system's name and state: its title is often someone's email address.
+                connected = [{"name": c["name"], "status": c["words"].partition(":")[0]}
+                             for c in await steward.house.connector.connections()]
+                found = await steward.house.connector.search(args.name) if args.name.strip() else {"systems": [], "note": None}
+                return {"connected": connected, "note": found["note"], "found": [
+                    {"name": s["name"], "connected": s["connected"],
+                     "how": "on the Connect a system page" if s["here"] else "only by editing a file in Home Assistant"}
+                    for s in found["systems"][:12]]}, []
             case RecentActivity():
                 return [{"when": f"{datetime.fromtimestamp(e['at']):%a %d %b %H:%M}", "who": e["who"],
                          "what": e["what"], "result": e["result"]} for e in steward.store.entries(40)], []

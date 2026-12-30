@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from .catalog import Action, check, confirmed, describe, label
-from .house import Device, House, HouseError
+from .house import Device, House, HouseError, NeedsMore
 from .rules import Rule, describe_rule, problems, state_words
 from .store import Approval, Store
 
@@ -184,10 +184,16 @@ class Steward:
         report = Report(what, "done")
         try:
             await doing
+        except NeedsMore:
+            raise
         except HouseError as error:
             report.status, report.detail = "failed", str(error)
         self._log("You", report)
         return report
+
+    def connected(self, name: str) -> None:
+        """Only the name is kept. What was typed to connect it is never written down."""
+        self.store.log("You", f"Connect {name}", "Done")
 
     async def suggest_delete_rule(self, rule_id: str, who: str) -> Report:
         rule = next((r for r in await self.house.rules() if r.id == rule_id), None)

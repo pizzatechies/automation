@@ -8,7 +8,9 @@ dependencies = [
   "anthropic>=2.25,<3",
   "fastapi>=0.115,<1",
   "pydantic>=2.8,<3",
+  "segno>=1.6,<2",
   "uvicorn>=0.30,<1",
+  "yarl>=1.12,<2",
 ]
 
 [project.urls]
@@ -25,7 +27,7 @@ build-backend = "setuptools.build_meta"
 packages = ["boma"]
 
 [tool.setuptools.package-data]
-boma = ["web/*", "web/icons/*", "web/fonts/*"]
+boma = ["systems.json", "web/*", "web/icons/*", "web/fonts/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

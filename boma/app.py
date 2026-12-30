@@ -19,12 +19,13 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from yarl import URL
 
 from .brain import Brain, make_client
 from .catalog import Action, next_step
 from .config import Settings
 from .home_assistant import HomeAssistantHouse
-from .house import Device, HouseError
+from .house import Device, HouseError, NeedsMore
 from .practice import PRETEND, PracticeHouse
 from .rules import state_words
 from .steward import Steward
@@ -65,6 +66,15 @@ class Answer(_Body):
 
 class RuleButton(_Body):
     do: Literal["pause", "resume", "run", "delete"]
+
+
+class ConnectionButton(_Body):
+    do: Literal["retry", "disconnect"]
+
+
+class Answers(_Body):
+    answers: dict[str, Any] = Field(default_factory=dict, repr=False)  # may hold passwords
+    again: bool = False
 
 
 class Pretend(_Body):
@@ -114,6 +124,14 @@ def _for_page(device: Device, practice: bool) -> dict[str, Any]:
         pretend = {"state": state, "words": state_words(device, state)}
     return device.as_dict() | {"words": state_words(device, device.state), "button": next_step(device),
                                "pretend": pretend}
+
+
+def reachable(address: str, page: str) -> str:
+    """Home Assistant's address for the person's own phone. Boma may know it by a name only this computer uses."""
+    url = URL(address)
+    if url.host and "." in url.host and not url.host.startswith("127."):
+        return str(url.origin())
+    return str(url.with_host(page).origin()) if page else ""
 
 
 def create_app(settings: Settings, client: anthropic.AsyncAnthropic | None | Literal["find"] = "find") -> FastAPI:
@@ -270,7 +288,54 @@ def create_app(settings: Settings, client: anthropic.AsyncAnthropic | None | Lit
         new = next((n for n in await house.new_devices() if n.id == new_id), None)
         if new is None:
             raise HouseError("That device is no longer nearby.")
-        return vars(await steward.by_hand(f"Add {new.name}", house.add_device(new_id)))
+        try:
+            return vars(await steward.by_hand(f"Add {new.name}", house.add_device(new_id)))
+        except NeedsMore:
+            return {"status": "more", "key": new_id}  # the page goes on from here, under /connecting
+
+    # --- connecting systems. What people type here goes to Home Assistant and nowhere else. ---
+
+    def drawn(page: dict[str, Any]) -> dict[str, Any]:
+        if page["type"] == "done":
+            steward.connected(page["system"] or page["title"])
+        return page
+
+    @api.get("/systems")
+    async def systems(q: str = "") -> dict[str, Any]:
+        return await house.connector.search(q[:100])
+
+    @api.post("/systems/{system_id}")
+    async def connect(system_id: str, request: Request) -> dict[str, Any]:
+        house.connector.address = "" if house.practice else reachable(settings.ha_url, request.url.hostname or "")
+        return drawn(await house.connector.connect(system_id))
+
+    @api.get("/connecting/{key}")
+    async def connecting(key: str) -> dict[str, Any]:
+        return drawn(await house.connector.step(key))
+
+    @api.post("/connecting/{key}")
+    async def answer_step(key: str, body: Answers) -> dict[str, Any]:
+        if body.again:
+            return drawn(await house.connector.step(key, again=True))
+        return drawn(await house.connector.answer(key, body.answers))
+
+    @api.post("/connecting/{key}/close")
+    async def close_step(key: str) -> dict[str, bool]:
+        await house.connector.cancel(key)
+        return {"ok": True}
+
+    @api.get("/connections")
+    async def connections() -> dict[str, Any]:
+        return {"connections": await house.connector.connections()}
+
+    @api.post("/connections/{connection_id}")
+    async def connection_button(connection_id: str, body: ConnectionButton) -> dict[str, Any]:
+        row = next((c for c in await house.connector.connections() if c["id"] == connection_id), None)
+        if row is None:
+            raise HouseError("That system is no longer connected.")
+        words, doing = {"retry": ("Try {} again", house.connector.retry),
+                        "disconnect": ("Disconnect {}", house.connector.disconnect)}[body.do]
+        return vars(await steward.by_hand(words.format(row["name"]), doing(connection_id)))
 
     @api.get("/log")
     async def activity() -> dict[str, Any]:

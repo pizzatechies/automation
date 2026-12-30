@@ -68,6 +68,23 @@ async def test_the_kinds_of_device_in_a_real_house(steward):
 
 
 @real
+async def test_lists_numbers_and_sources_can_be_set(steward):
+    waiting = await steward.act([act("select.speed", "choose", choice="light_speed"), act("number.temperature_setting", "set_value", value=24)],
+                                "Boma AI")
+    assert [r.what for r in waiting] == ["Set Speed to light speed", "Set Temperature setting to 24 °C"]
+    assert [(await approve(steward, r)).result for r in waiting] == ["Done", "Done"]
+    assert (await steward.device("select.speed")).state == "light_speed"
+    assert float((await steward.device("number.temperature_setting")).state) == 24
+    [report] = await steward.act([act("media_player.lounge_room", "choose_source", choice="youtube")], "You")
+    assert report.status == "done", report
+    assert (await steward.device("media_player.lounge_room")).details["source"] == "youtube"
+    refused = await steward.act([act("select.speed", "choose", choice="warp"), act("number.temperature_setting", "set_value", value=99)], "You")
+    assert [r.status for r in refused] == ["refused", "refused"]
+    kinds = {d.kind for d in await steward.house.devices()}
+    assert {"weather", "camera", "button"} <= kinds
+
+
+@real
 async def test_a_rule_is_saved_reads_back_and_fires_by_itself(steward):
     await steward.act([act("switch.decorative_lights", "turn_off"), act("light.kitchen_lights", "turn_off")], "You")
     rule = Rule.model_validate({

@@ -11,7 +11,8 @@ from typing import Any
 import aiohttp
 
 from .catalog import COMMANDS, Action, to_service
-from .house import Device, HouseError, NewDevice, SavedRule
+from .connect import Connector
+from .house import Device, HouseError, NeedsMore, NewDevice, NoLongerThere, SavedRule
 from .rules import Rule, to_home_assistant
 
 PREFIX = "boma_"  # Boma never touches automations it didn't make
@@ -25,8 +26,8 @@ FOUND_BY = {
     "homekit": "your network", "mqtt": "MQTT", "discovery": "Home Assistant", "integration_discovery": "Home Assistant",
     "hassio": "Home Assistant", "hardware": "USB",
 }
-NEEDS_MORE = ("{name} needs something Boma can't fill in, such as a code or an account. Finish adding it in Home "
-              "Assistant, under Settings, then Devices & services.")
+NEEDS_MORE = ("{name} needs something only you can fill in, such as a code or an account. Press Add beside it on the "
+              "House tab.")
 
 
 def _percent(value: Any, full: float) -> int | None:
@@ -54,13 +55,20 @@ def _details(kind: str, a: dict[str, Any]) -> dict[str, Any]:
         out = {"temperature": a.get("temperature"), "current_temperature": a.get("current_temperature"),
                "min_temperature": a.get("min_temp"), "max_temperature": a.get("max_temp")}
     elif kind == "media_player":
-        out = {"volume_percent": _percent(a.get("volume_level"), 1)}
+        out = {"volume_percent": _percent(a.get("volume_level"), 1), "source": a.get("source"),
+               "sources": a.get("source_list") if features & 2048 else None}
     elif kind == "cover":
         out = {"position_percent": a.get("current_position")}
     elif kind == "humidifier":
         out = {"humidity_percent": a.get("humidity")}
     elif kind == "sensor":
         out = {"unit": a.get("unit_of_measurement")}
+    elif kind in ("select", "input_select"):
+        out = {"options": a.get("options")}
+    elif kind in ("number", "input_number"):
+        out = {"min": a.get("min"), "max": a.get("max"), "step": a.get("step"), "unit": a.get("unit_of_measurement")}
+    elif kind == "weather":
+        out = {"temperature": a.get("temperature"), "unit": a.get("temperature_unit"), "humidity_percent": a.get("humidity")}
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -77,6 +85,8 @@ class HomeAssistantHouse:
         self._ids = itertools.count(1)
         self._connecting = asyncio.Lock()
         self._registry: tuple[float, tuple[dict, dict, dict, dict]] | None = None
+        self.moved: set[str] = set()  # set-ups that went on by themselves, such as after signing in on a maker's page
+        self.connector = Connector(self)
 
     # --- connection ---------------------------------------------------
 
@@ -100,6 +110,7 @@ class HomeAssistantHouse:
                 raise HouseError("Home Assistant didn't accept Boma's token. Make a new long-lived access token and "
                                  "put it in Boma's settings.")
             self._ws, self._registry = ws, None
+            await ws.send_json({"id": next(self._ids), "type": "subscribe_events", "event_type": "data_entry_flow_progressed"})
             self._reader = asyncio.create_task(self._read(ws))
             return ws
 
@@ -108,6 +119,9 @@ class HomeAssistantHouse:
             async for message in ws:
                 if message.type is aiohttp.WSMsgType.TEXT:
                     answer = message.json()
+                    if answer.get("type") == "event":
+                        self.moved.add((answer["event"].get("data") or {}).get("flow_id", ""))
+                        continue
                     waiting = self._answers.pop(answer.get("id"), None)
                     if waiting and not waiting.done():
                         waiting.set_result(answer)
@@ -117,7 +131,7 @@ class HomeAssistantHouse:
                 if not waiting.done():
                     waiting.set_exception(HouseError("The connection to Home Assistant was lost before it answered."))
 
-    async def _ask(self, kind: str, *, wait: float = 15, **fields: Any) -> Any:
+    async def ask(self, kind: str, *, wait: float = 15, **fields: Any) -> Any:
         ws = await self._connect()
         number = next(self._ids)
         answer = self._answers[number] = asyncio.get_running_loop().create_future()
@@ -137,12 +151,14 @@ class HomeAssistantHouse:
             raise HouseError(f"Home Assistant said: {error.get('message') or 'no'}")
         return reply.get("result")
 
-    async def _http(self, method: str, path: str, body: Any = None) -> Any:
+    async def http(self, method: str, path: str, body: Any = None, *, wait: float = 60,
+                   headers: dict[str, str] | None = None) -> Any:
+        """Ask Home Assistant's settings pages. Answers it rejects field by field come back as {"errors": ...}."""
         await self._connect()
         assert self._session
         try:
-            async with self._session.request(method, f"{self._url}/api/config/{path}", json=body,
-                                             timeout=aiohttp.ClientTimeout(total=60)) as reply:
+            async with self._session.request(method, f"{self._url}/api/config/{path}", json=body, headers=headers,
+                                             timeout=aiohttp.ClientTimeout(total=wait)) as reply:
                 if reply.status == 401:
                     raise HouseError("Boma's token has to belong to a Home Assistant administrator.")
                 try:
@@ -150,13 +166,38 @@ class HomeAssistantHouse:
                 except ValueError:
                     data = {}
                 if reply.status == 404:
-                    raise HouseError("That no longer exists in Home Assistant.")
+                    raise NoLongerThere("That no longer exists in Home Assistant.")
+                if reply.status == 400 and isinstance(data, dict) and data.get("errors"):
+                    return data
+                if reply.status == 504:
+                    raise HouseError("Home Assistant took too long to answer.")
                 if reply.status >= 400:
                     message = data.get("message") if isinstance(data, dict) else None
                     raise HouseError(f"Home Assistant said: {message or f'error {reply.status}'}")
                 return data
+        except TimeoutError:
+            raise HouseError("Home Assistant took too long to answer.") from None
+        except aiohttp.ClientError:
+            raise HouseError("The connection to Home Assistant was lost.") from None
+
+    async def upload(self, name: str, data: bytes) -> str:
+        """Hand Home Assistant a file that a set-up asked for, and get back what to call it."""
+        await self._connect()
+        assert self._session
+        form = aiohttp.FormData()
+        form.add_field("file", data, filename=name, content_type="application/octet-stream")
+        try:
+            async with self._session.post(f"{self._url}/api/file_upload", data=form,
+                                          timeout=aiohttp.ClientTimeout(total=60)) as reply:
+                if reply.status >= 400:
+                    raise HouseError("Home Assistant didn't accept that file.")
+                return (await reply.json())["file_id"]
         except (aiohttp.ClientError, TimeoutError):
             raise HouseError("The connection to Home Assistant was lost.") from None
+
+    def forget_names(self) -> None:
+        """Something was added or removed, so read the names of devices and rooms again."""
+        self._registry = None
 
     async def close(self) -> None:
         if self._ws:
@@ -173,14 +214,14 @@ class HomeAssistantHouse:
         if self._registry and time.monotonic() - self._registry[0] < 15:
             return self._registry[1]
         entities, devices, areas, floors = await asyncio.gather(
-            *(self._ask(f"config/{name}_registry/list") for name in ("entity", "device", "area", "floor")))
+            *(self.ask(f"config/{name}_registry/list") for name in ("entity", "device", "area", "floor")))
         found = ({e["entity_id"]: e for e in entities}, {d["id"]: d for d in devices},
                  {a["area_id"]: a for a in areas}, {f["floor_id"]: f["name"] for f in floors})
         self._registry = (time.monotonic(), found)
         return found
 
     async def devices(self) -> list[Device]:
-        states, (entities, hardware, areas, floors) = await asyncio.gather(self._ask("get_states"), self._registries())
+        states, (entities, hardware, areas, floors) = await asyncio.gather(self.ask("get_states"), self._registries())
         found = []
         for s in states:
             entity_id, attributes = s["entity_id"], s["attributes"]
@@ -188,7 +229,7 @@ class HomeAssistantHouse:
             device_class = attributes.get("device_class")
             if entry.get("entity_category") or entry.get("hidden_by"):
                 continue
-            if not (kind in COMMANDS or kind in ("person", "binary_sensor") or entity_id in ("sun.sun", "zone.home")
+            if not (kind in COMMANDS or kind in ("person", "binary_sensor", "weather", "camera") or entity_id in ("sun.sun", "zone.home")
                     or (kind == "sensor" and device_class in SENSOR_CLASSES)):
                 continue
             if isinstance(attributes.get("entity_id"), (list, tuple)) and kind not in ("light", "scene"):
@@ -201,7 +242,7 @@ class HomeAssistantHouse:
 
     async def perform(self, device: Device, action: Action) -> None:
         domain, service, data = to_service(device, action)
-        await self._ask("call_service", wait=30, domain=domain, service=service, service_data=data,
+        await self.ask("call_service", wait=30, domain=domain, service=service, service_data=data,
                         target={"entity_id": [device.id]})
 
     # --- rules --------------------------------------------------------
@@ -213,7 +254,7 @@ class HomeAssistantHouse:
         return rule_id
 
     async def _automations(self) -> dict[str, dict[str, Any]]:
-        return {s["attributes"]["id"]: s for s in await self._ask("get_states")
+        return {s["attributes"]["id"]: s for s in await self.ask("get_states")
                 if s["entity_id"].startswith("automation.") and str(s["attributes"].get("id", "")).startswith(PREFIX)}
 
     async def _automation(self, rule_id: str) -> str:
@@ -224,7 +265,7 @@ class HomeAssistantHouse:
 
     async def rules(self) -> list[SavedRule]:
         saved = await self._automations()
-        configs = await asyncio.gather(*(self._http("GET", f"automation/config/{i}") for i in saved),
+        configs = await asyncio.gather(*(self.http("GET", f"automation/config/{i}") for i in saved),
                                        return_exceptions=True)
         return [
             SavedRule(rule_id, state["attributes"].get("friendly_name", rule_id),
@@ -235,7 +276,7 @@ class HomeAssistantHouse:
 
     async def save_rule(self, rule_id: str, rule: Rule) -> None:
         body = to_home_assistant(rule, {d.id: d for d in await self.devices()})
-        await self._http("POST", f"automation/config/{self._own(rule_id)}", body)
+        await self.http("POST", f"automation/config/{self._own(rule_id)}", body)
         for _ in range(20):
             state = (await self._automations()).get(rule_id)
             if state and state["attributes"].get("friendly_name") == rule.name:
@@ -249,7 +290,7 @@ class HomeAssistantHouse:
                          "'automation: !include automations.yaml'.")
 
     async def _automation_service(self, rule_id: str, service: str) -> None:
-        await self._ask("call_service", domain="automation", service=service, service_data={},
+        await self.ask("call_service", domain="automation", service=service, service_data={},
                         target={"entity_id": [await self._automation(rule_id)]})
 
     async def set_rule_enabled(self, rule_id: str, enabled: bool) -> None:
@@ -259,13 +300,13 @@ class HomeAssistantHouse:
         await self._automation_service(rule_id, "trigger")
 
     async def delete_rule(self, rule_id: str) -> None:
-        await self._http("DELETE", f"automation/config/{self._own(rule_id)}")
+        await self.http("DELETE", f"automation/config/{self._own(rule_id)}")
 
     # --- new devices --------------------------------------------------
 
     async def new_devices(self) -> list[NewDevice]:
         found = []
-        for flow in await self._ask("config_entries/flow/progress"):
+        for flow in await self.ask("config_entries/flow/progress"):
             context = flow.get("context") or {}
             if context.get("source") not in FOUND_BY:
                 continue
@@ -280,14 +321,14 @@ class HomeAssistantHouse:
         if name is None:
             raise HouseError("That device is no longer nearby.")
         path = f"config_entries/flow/{new_device_id}"
-        step = await self._http("GET", path)
+        step = await self.http("GET", path)
         for _ in range(4):
             if step.get("type") == "create_entry":
-                self._registry = None
+                self.forget_names()
                 return step.get("title") or name
             if step.get("type") == "abort":
                 raise HouseError(f"{name} couldn't be added: {str(step.get('reason')).replace('_', ' ')}.")
             if step.get("type") != "form" or step.get("data_schema") or step.get("errors"):
                 break
-            step = await self._http("POST", path, {})
-        raise HouseError(NEEDS_MORE.format(name=name))
+            step = await self.http("POST", path, {})
+        raise NeedsMore(NEEDS_MORE.format(name=name))

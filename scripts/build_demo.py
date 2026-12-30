@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from boma import brain, catalog, practice, rules  # noqa: E402
+from boma import brain, catalog, connect, practice, rules  # noqa: E402
 
 URL = "https://pizzatechnologies.dpdns.org/apps/boma/"
 ABOUT = "../app/boma/"
@@ -40,6 +40,15 @@ def tables() -> dict:
         "KNOWN_STATES": rules.KNOWN_STATES,
         "SENSOR_WORDS": rules.SENSOR_WORDS,
         "AI_OFF": brain.AI_OFF,
+        "ALSO_CALLED": connect.ALSO_CALLED,
+        "POPULAR": connect.POPULAR,
+        "BY_STANDARD": connect.BY_STANDARD,
+        "SYSTEM_NOTES": connect.NOTES,
+        "UNKNOWN_SYSTEM": connect.UNKNOWN,
+        "SYSTEMS_SHOWN": connect.SHOWN,
+        "PRETEND_CONNECT": connect.PRETEND_CONNECT,
+        "GUIDES": connect.GUIDES,
+        "BY_FILE": connect.by_file("", "")["text"],
         "NOTE": "This is a practice house, so try anything. The demo reads simple requests like these. At home, Boma uses "
                 "Claude, so you can say it your own way.",
         "EXAMPLES": ["Turn everything off downstairs", "When Amina gets home after dark, turn on the hall light",
@@ -91,7 +100,8 @@ def build(out: Path, about: str = ABOUT, words: str = "Get Boma for your home") 
     for name in ("house.js", "chat.js", "main.js"):
         shutil.copy(ROOT / "demo" / name, out / name)
     shutil.copy(web / "app.js", out / "app.js")
-    data = json.dumps(tables(), ensure_ascii=False, indent=1)
+    systems = ",\n".join(json.dumps(asdict(s), ensure_ascii=False) for s in connect.known_systems())
+    data = json.dumps(tables(), ensure_ascii=False, indent=1).rstrip("}\n") + f',\n "SYSTEMS": [\n{systems}\n ]\n}}'
     (out / "data.js").write_text(f"// Made by scripts/build_demo.py from Boma's own tables. Don't edit by hand.\nexport default {data};\n")
     (out / "style.css").write_text(swap((web / "style.css").read_text(), 'url("/fonts/', 'url("fonts/') + STYLE)
     (out / "index.html").write_text(page(about, words))

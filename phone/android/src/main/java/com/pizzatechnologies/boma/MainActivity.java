@@ -15,6 +15,8 @@ import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -22,6 +24,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -40,6 +43,8 @@ public final class MainActivity extends Activity {
     private final Runnable giveUp = this::giveUp;
     private SharedPreferences saved;
     private WebView web;
+    /** Boma's page is waiting for a file, such as a key a system asked for. */
+    private ValueCallback<Uri[]> file;
     /** The home being opened, until its page has arrived. */
     private String opening;
 
@@ -56,6 +61,10 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setUserAgentString(settings.getUserAgentString() + " BomaApp/1.0");
         web.setWebViewClient(new Pages());
+        web.setWebChromeClient(new Files());
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        }
 
         FrameLayout frame = new FrameLayout(this);
         frame.addView(web);
@@ -116,6 +125,41 @@ public final class MainActivity extends Activity {
             if (what.equals("practice")) practice();
             else if (what.startsWith("connect?to=")) connect(Uri.decode(what.substring("connect?to=".length())));
         }
+    }
+
+    /** Back closes what is open over the page. When nothing is, it leaves the app. */
+    private void back() {
+        web.evaluateJavascript("(() => { const open = document.querySelector('dialog[open]');"
+                + " if (open) open.dispatchEvent(new Event('cancel', { cancelable: true })); return !!open; })()",
+                closed -> { if (!"true".equals(closed)) moveTaskToBack(true); });
+    }
+
+    @Override
+    @SuppressWarnings("deprecation") // what Android 12 and older call
+    public void onBackPressed() {
+        back();
+    }
+
+    private final class Files extends WebChromeClient {
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> chosen, FileChooserParams wanted) {
+            if (file != null) file.onReceiveValue(null);
+            file = chosen;
+            try {
+                startActivityForResult(wanted.createIntent(), 1);
+            } catch (ActivityNotFoundException noPicker) {
+                file = null;
+                return false;
+            }
+            return true;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int asked, int result, Intent data) {
+        if (file == null) return;
+        file.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        file = null;
     }
 
     @Override

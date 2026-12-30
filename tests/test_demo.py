@@ -48,11 +48,17 @@ def devices():
                  ("lawn_mower", "Mower", "Garden", None), ("water_heater", "Geyser", None, None),
                  ("input_boolean", "Guest mode", None, None), ("camera", "Porch", None, None)]]
     cooling = Device("climate.cooler", "Cooler", "climate", "cool", details={"modes": ["off", "cool", "dry", "heat"]})
-    return [*_furniture(), *(d for _, d in _FOUND.values()), *extra, cooling]
+    more = [Device("select.empty", "Empty list", "select", "unknown"), Device("remote.den", "Den remote", "remote", "on"),
+            Device("input_select.wash", "Wash", "input_select", "Wool", details={"options": ["Wool", "eco_wash"]}),
+            Device("number.level", "Level", "number", "5", "Shed", details={"min": 1, "max": 10.5, "step": 0.25, "unit": "bar"}),
+            Device("input_number.loose", "Loose", "input_number", "5"), Device("input_button.go", "Go", "input_button", "unknown"),
+            Device("weather.home", "Home", "weather", "partlycloudy")]
+    return [*_furniture(), *(d for _, d in _FOUND.values()), *extra, cooling, *more]
 
 
 SETTINGS = [
-    {}, {"brightness_percent": 40}, {"brightness_percent": 101}, {"color": "teal"}, {"color": "#ff8800"}, {"color": "mud"},
+    {}, {"choice": "Wool"}, {"choice": "HDMI 1"}, {"choice": "eco_wash"}, {"value": 5}, {"value": 7.25}, {"value": 500},
+    {"button": "volume_up"}, {"button": "a; b"}, {"brightness_percent": 40}, {"brightness_percent": 101}, {"color": "teal"}, {"color": "#ff8800"}, {"color": "mud"},
     {"warmth_kelvin": 2700}, {"warmth_kelvin": 100}, {"temperature": 21.5}, {"temperature": 99}, {"temperature": 21, "mode": "cool"},
     {"temperature": 21, "mode": "heat"}, {"mode": "cool"}, {"mode": "heat"}, {"mode": "party"}, {"mode": "no way"},
     {"volume_percent": 12.5}, {"position_percent": 0}, {"position_percent": 60}, {"speed_percent": 30}, {"humidity_percent": 45},
@@ -127,11 +133,21 @@ async def test_a_visit_goes_the_same_way(demo, tmp_path):
         ("devices/vacuum.robot", {"command": "return_to_base"}), ("devices/media_player.tv", {"command": "set_volume", "volume_percent": 5}),
         ("devices/light.nothing", {"command": "turn_on"}), ("pretend", {"device_id": "person.amina", "state": "home"}),
         ("pretend", {"device_id": "light.hall", "state": "on"}), ("new-devices/found_lock", {}), ("new-devices/found_lock", {}),
-        ("rules/none", {"do": "run"}), ("devices/switch.fridge", {"command": "turn_off"}), ("ai", {"enabled": False}), ("ai", {"enabled": True})]
-    looks = ["overview", "devices", "new-devices", "rules", "log"]
+        ("devices/select.washing_machine", {"command": "choose", "choice": "Wool"}), ("approvals/{ask}", {"approve": True}),
+        ("devices/media_player.tv", {"command": "choose_source", "choice": "HDMI 1"}),
+        ("devices/media_player.tv", {"command": "choose_source", "choice": "VHS"}),
+        ("systems/hue", {}), ("connecting/practice:hue", {"answers": {}}), ("connecting/practice:hue/close", {}),
+        ("connections/hue", {"do": "retry"}), ("connections/hue", {"do": "disconnect"}), ("connections/hue", {"do": "disconnect"}),
+        ("systems/aqara%2Bzigbee", {}), ("connecting/practice:aqara%2Bzigbee", {"answers": {}}), ("systems/familyhub", {}),
+        ("systems/nothing", {}), ("connecting/practice:familyhub", {"answers": {}}), ("rules/none", {"do": "run"}), ("devices/switch.fridge", {"command": "turn_off"}), ("ai", {"enabled": False}), ("ai", {"enabled": True})]
+    looks = ["overview", "devices", "new-devices", "rules", "log", "connections", "connecting/practice:hue"]
+    looks += [f"systems?q={words}" for words in (
+        "", "hue", "tapo", "Smart%20Life", "google%20home", "sonoff%20switch", "ring", "ikea", "tr%C3%A5dfri", "e", "zz", "a.%20o",
+        "homekit", "aqara", "lamp", "tv", "%2B")]
     calls = [("GET", look, None) for look in looks]
     for path, body in post:
-        calls += [("POST", path, body), ("GET", "devices", None), ("GET", "overview", None), ("GET", "log", None)]
+        calls += [("POST", path, body), ("GET", "devices", None), ("GET", "overview", None), ("GET", "log", None),
+                  ("GET", "connections", None)]
     calls += [("GET", look, None) for look in looks]
     theirs = demo(calls=calls)["calls"]
 

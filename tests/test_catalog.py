@@ -28,6 +28,10 @@ def level(dev, command, unattended=False, **settings):
     (device("script.anything"), "run", {}),
     (device("scene.anything"), "activate", {}),
     (device("button.anything"), "press", {}),
+    (device("input_button.anything"), "press", {}),
+    (device("select.washer", options=["Wool"]), "choose", {"choice": "Wool"}),
+    (device("number.boiler", min=1, max=9), "set_value", {"value": 5}),
+    (device("remote.den"), "send", {"button": "power"}),
 ])
 def test_risky_commands_ask_first(dev, command, settings):
     assert level(dev, command, **settings) == "ask"

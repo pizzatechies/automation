@@ -16,6 +16,14 @@ class HouseError(Exception):
     """Something went wrong in the house. The message is shown to people as it is."""
 
 
+class NoLongerThere(HouseError):
+    """It was there before, but not any more."""
+
+
+class NeedsMore(HouseError):
+    """Only a person can finish this, on Boma's page."""
+
+
 @dataclass(frozen=True)
 class Device:
     id: str
@@ -52,9 +60,25 @@ class NewDevice:
     found_by: str
 
 
+class Connecting(Protocol):
+    """Connects smart home systems. A set-up is a page (a dict the browser draws) at a time, found again by its key."""
+
+    address: str
+
+    async def search(self, words: str) -> dict[str, Any]: ...
+    async def connections(self) -> list[dict[str, Any]]: ...
+    async def retry(self, id: str) -> None: ...
+    async def disconnect(self, id: str) -> None: ...
+    async def connect(self, id: str) -> dict[str, Any]: ...
+    async def step(self, key: str, again: bool = False) -> dict[str, Any]: ...
+    async def answer(self, key: str, answers: dict[str, Any]) -> dict[str, Any]: ...
+    async def cancel(self, key: str) -> None: ...
+
+
 class House(Protocol):
     name: str
     practice: bool
+    connector: Connecting
 
     async def devices(self) -> list[Device]: ...
     async def perform(self, device: Device, action: Action) -> None: ...
