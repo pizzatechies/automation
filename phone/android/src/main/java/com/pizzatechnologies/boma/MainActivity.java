@@ -1,5 +1,6 @@
 package com.pizzatechnologies.boma;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
@@ -135,7 +136,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override
-    @SuppressWarnings("deprecation") // what Android 12 and older call
+    @SuppressLint("GestureBackNavigation") // Android 13 and newer use the callback registered in onCreate
+    @SuppressWarnings("deprecation") // only Android 12 and older call this
     public void onBackPressed() {
         back();
     }

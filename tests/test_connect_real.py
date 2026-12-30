@@ -140,7 +140,13 @@ async def test_the_list_is_home_assistants_own(connector):
     assert "Apple Home devices" in names
 
 
-async def test_a_maker_that_needs_keys(connector):
+async def test_a_maker_that_needs_keys(house, connector):
+    async def forget_keys():
+        for keys in await house.ask("application_credentials/list"):
+            if keys["client_id"] == "test-id":
+                await house.ask("application_credentials/delete", application_credentials_id=keys["id"])
+
+    await forget_keys()
     page = await connector.connect("google_photos")
     while page["type"] == "wait":
         page = await connector.step(page["key"])
@@ -151,6 +157,7 @@ async def test_a_maker_that_needs_keys(connector):
         page = await connector.step(page["key"])
     assert page["type"] == "open" and "client_id=test-id" in page["url"] and "test-secret" not in page["url"]
     await connector.cancel(page["key"])
+    await forget_keys()
 
 
 async def test_a_system_can_be_seen_and_disconnected(house, connector):
