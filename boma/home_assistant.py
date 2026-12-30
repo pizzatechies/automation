@@ -169,8 +169,9 @@ class HomeAssistantHouse:
                     raise NoLongerThere("That no longer exists in Home Assistant.")
                 if reply.status == 400 and isinstance(data, dict) and data.get("errors"):
                     return data
-                if reply.status == 504:
-                    raise HouseError("Home Assistant took too long to answer.")
+                if reply.status == 504:  # Home Assistant waited for a device, and none answered
+                    raise HouseError("Nothing answered in time. Check that the device is on and near, or on the same network, "
+                                     "and try again.")
                 if reply.status >= 400:
                     message = data.get("message") if isinstance(data, dict) else None
                     raise HouseError(f"Home Assistant said: {message or f'error {reply.status}'}")
