@@ -114,7 +114,8 @@ class PracticeHouse:
         states = {
             "turn_on": {"climate": "heat", "media_player": "idle"}.get(device.kind, "on"),
             "turn_off": "off", "open": "open", "close": "closed", "lock": "locked", "unlock": "unlocked",
-            "play": "playing", "pause": "paused", "stop": "idle", "start": "cleaning", "return_to_base": "docked",
+            "play": "playing", "pause": "paused", "start": "cleaning", "return_to_base": "docked",
+            "stop": "idle" if device.kind == "media_player" else current.state,
         }
         state = states.get(action.command, current.state)
         details = current.details | {k: v for k, v in action.settings().items() if k in current.details}

@@ -222,15 +222,15 @@ function drawTalk({ chat, busy, ai, house }) {
 }
 
 function welcome(ai, house) {
-  const words = house.practice
+  const words = house.note ?? (house.practice
     ? "This is a practice house. Nothing here is real, so try anything."
-    : "Boma is connected to your home. Say what you want in your own words.";
+    : "Boma is connected to your home. Say what you want in your own words.");
   return el("div", { class: "welcome" },
     el("h2", {}, "What should your home do?"),
     el("p", {}, words),
     ai.ready ? null : el("p", { class: "setup" }, "To chat, Boma needs a Claude key. Put ANTHROPIC_API_KEY in the .env " +
       "file and restart Boma. House, Rules and Log work without it."),
-    el("ul", {}, EXAMPLES[house.practice ? "practice" : "real"].map((text) => el("li", {},
+    el("ul", {}, (house.examples ?? EXAMPLES[house.practice ? "practice" : "real"]).map((text) => el("li", {},
       el("button", { onclick: () => { $("words").value = text; grow(); $("words").focus(); } }, text)))));
 }
 

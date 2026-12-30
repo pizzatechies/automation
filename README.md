@@ -30,6 +30,9 @@ speakers, robot vacuums, buttons, scenes, sirens, humidifiers, water valves and 
 It can't control a device that has no connection at all, or one whose maker blocks other apps. A smart plug often solves
 the first case.
 
+**[Try the live demo](https://pizzatechnologies.dpdns.org/apps/boma/)** in your browser. It is a practice house, and it reads
+simple requests without the AI.
+
 ## Try it with the practice house
 
 You don't need any devices for this. You need [Docker](https://docs.docker.com/get-docker/).
@@ -141,5 +144,9 @@ pip install -e '.[dev]' && pytest
 
 `scripts/test-with-home-assistant.sh` installs a real Home Assistant with pretend devices in a throwaway folder and runs
 the tests against it. The design is in [docs/superpowers/specs](docs/superpowers/specs/2026-12-30-boma-design.md).
+
+`python scripts/build_demo.py <folder>` builds the browser demo from `boma/web` and `demo`. It keeps its own copy of the
+house and safety rules in JavaScript, and `tests/test_demo.py` checks that both copies give the same answers. The website
+serves it from `apps/boma/` in the [`pizzatech`](https://github.com/pizzatechies/pizzatech) repository.
 
 The font is Bricolage Grotesque, under the [SIL Open Font License](boma/web/fonts/LICENSE-bricolage.txt).
