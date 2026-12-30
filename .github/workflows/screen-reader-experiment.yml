@@ -1,0 +1,111 @@
+# Temporary. Finds out why Android 15 leaves the address form out of what screen readers see, since version 1.1.0.
+name: Screen reader experiment
+
+on:
+  push:
+    paths: [".github/workflows/screen-reader-experiment.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screen-reader-experiment
+  cancel-in-progress: true
+
+defaults:
+  run: { shell: bash }
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - run: |
+          mkdir -p /tmp/out; pip install --quiet .
+          app=phone/android; java=$app/src/main/java/com/pizzatechnologies/boma/MainActivity.java
+          make() { python scripts/build_phone_web.py; (cd $app && ./gradlew --no-daemon --console=plain -q assembleDebug); cp $app/build/outputs/apk/debug/*.apk /tmp/out/$1.apk; git checkout -q .; }
+          make form-only
+          sed -i 's/\$("connect").hidden = true;/document.querySelector("main").hidden = true;/; s/\$("connect").hidden = false;/document.querySelector("main").hidden = false;/' phone/web/start.js
+          git diff --stat; make whole-screen
+          ls -la /tmp/out; sha256sum /tmp/out/*
+      - uses: actions/upload-artifact@v4
+        with: { name: experiment, path: /tmp/out }
+
+  look:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { order: [form-only, whole-screen], phone: ["34;default", "35;google_apis"], copy: [1, 2] }
+    env: { BOMA_PRACTICE: "yes", BOMA_PASSWORD: mango-tree-roof }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install --quiet .
+      - uses: actions/download-artifact@v4
+        with: { name: experiment, path: /tmp/out }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          IMAGE="system-images;android-${{ matrix.phone }};x86_64"
+          python -m boma > /tmp/boma.log 2>&1 &
+          (yes || true) | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
+          echo no | avdmanager --silent create avd --force --name try --package "$IMAGE" --device pixel_5
+          emulator -avd try -no-window -no-audio -no-boot-anim -no-snapshot -gpu lavapipe -memory 3072 > /tmp/emulator.log 2>&1 &
+          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb shell settings put global window_animation_scale 0
+          sleep 10
+          cat > /tmp/look.py <<'END'
+          import re, subprocess, sys, time
+          APP = "com.pizzatechnologies.boma"
+          def adb(*w): return subprocess.run(["adb", *w], capture_output=True, timeout=90).stdout.decode(errors="replace")
+          def look():
+              adb("shell", "rm", "-f", "/sdcard/s.xml"); adb("shell", "uiautomator", "dump", "/sdcard/s.xml")
+              return re.findall(r"<node [^>]*>", adb("exec-out", "cat", "/sdcard/s.xml"))
+          def find(words, seconds=60, kind=""):
+              end = time.time() + seconds
+              while time.time() < end:
+                  for node in look():
+                      if words in node and kind in node: return node
+                      if 'text="Wait"' in node: tap(node)
+                  time.sleep(1)
+          def tap(node):
+              a, b, c, d = map(int, re.findall(r"\d+", re.search(r'bounds="([^"]*)"', node)[1]))
+              adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(1)
+          def start():
+              adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(2)
+              adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
+          print("RESULT browser part", adb("shell", "dumpsys webviewupdate | grep -m1 'Current WebView'").strip(), flush=True)
+          for kind in sys.argv[1].split():
+              adb("uninstall", APP); adb("install", f"/tmp/out/{kind}.apk")
+              def judge(way, turn):
+                  time.sleep(6); nodes = look()
+                  good = any("EditText" in n for n in nodes) and any("have Boma at home yet" in n for n in nodes)
+                  if not good: time.sleep(10); nodes = look(); good = any("EditText" in n for n in nodes) and any("have Boma at home yet" in n for n in nodes)
+                  print(f"RESULT {kind} {way} {turn}: {'complete' if good else 'INCOMPLETE'}, {len(nodes)} parts", flush=True)
+                  return good
+              for turn in range(1, 6):
+                  adb("shell", "pm", "clear", APP); start(); button = find("Try the practice house", 90)
+                  if not button: print(f"RESULT {kind} practice {turn}: no practice button", flush=True); continue
+                  tap(button); find("Unlock the front door"); start(); tap(find("Connect your home")); judge("practice", turn)
+              def to_sign_in():
+                  adb("shell", "pm", "clear", APP); start(); tap(find("EditText", 90)); adb("shell", "input", "text", "10.0.2.2:8800"); adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+              to_sign_in()
+              for turn in range(1, 16):
+                  link = find("Open a different home", 40)
+                  if not link: print(f"RESULT {kind} home {turn}: no link", flush=True); to_sign_in(); continue
+                  tap(link)
+                  if not judge("home", turn): to_sign_in(); continue
+                  tap(find('text="Connect"'))
+          END
+          timeout 1300 python3 /tmp/look.py "${{ matrix.order }}" || echo "RESULT ran out of time"
