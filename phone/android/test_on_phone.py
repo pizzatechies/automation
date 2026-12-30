@@ -90,6 +90,30 @@ def same(one: tuple[int, bytes], other: tuple[int, bytes]) -> bool:
     return different < len(before) // 4 * 0.005
 
 
+def colours() -> int:
+    """How many different colours the page has. Boma's pages have dozens, an empty screen or a bare error page hardly any."""
+    row, page = picture()
+    height = len(page) // row
+    return len({bytes(part >> 4 for part in page[at:at + 3])
+                for y in range(height // 12, height * 9 // 10, 24) for at in range(y * row, (y + 1) * row, 48)})
+
+
+def never_empty(words: str) -> None:
+    """Watches the screen until these words are there, or for 15 seconds. It must never be empty meanwhile."""
+    fewest, looks, end = 9999, 0, time.time() + 15
+    while time.time() < end:
+        for _ in range(4):
+            now, looks = colours(), looks + 1
+            if now < fewest:
+                fewest = now
+                photo("connecting")
+        if any(words in words_on(node) for node in screen()):
+            break
+    print(f"While connecting: {looks} looks, at least {fewest} colours.", flush=True)
+    if fewest < 12:
+        raise SystemExit("The screen was empty while connecting.")
+
+
 def arrive(words: str, again=lambda: None) -> None:
     """Waits for a page with these words and a box to type in.
 
@@ -193,6 +217,7 @@ for address, answer in (("http://boma.example.com", "has to start with https"), 
         press("Connect")
 
     try_it()
+    never_empty(answer)
     arrive(answer, try_it)
 print("Wrong addresses are explained.")
 
