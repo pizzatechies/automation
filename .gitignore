@@ -10,6 +10,7 @@ homeassistant/
 
 phone/build/
 phone/android/build/
+phone/android/reader/build/
 phone/android/.gradle/
 phone/android/local.properties
 phone/ios/Boma.xcodeproj/
