@@ -32,8 +32,8 @@ jobs:
           cd phone/android
           python ../../.github/experiment/change.py reader; ./gradlew --no-daemon --console=plain -q :assembleDebug :reader:assembleDebug
           cp build/outputs/apk/debug/*.apk /tmp/out/plain.apk; cp reader/build/outputs/apk/debug/*.apk /tmp/out/reader.apk
-          python ../../.github/experiment/change.py quiet; ./gradlew --no-daemon --console=plain -q :assembleDebug
-          cp build/outputs/apk/debug/*.apk /tmp/out/quiet.apk; sha256sum /tmp/out/*
+          python ../../.github/experiment/change.py bare; ./gradlew --no-daemon --console=plain -q :assembleDebug
+          cp build/outputs/apk/debug/*.apk /tmp/out/bare.apk; sha256sum /tmp/out/*
       - uses: actions/upload-artifact@v4
         with: { name: experiment, path: /tmp/out }
 
@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: { kind: ["plain early", "plain late", "quiet early"], phone: ["35;google_apis", "36;google_apis"] }
+      matrix: { kind: ["plain early", "bare early"], phone: ["35;google_apis", "36;google_apis", "37.2;google_apis"] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

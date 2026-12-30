@@ -40,26 +40,29 @@ if sys.argv[1] == "reader":
 
     private static String words("""))
 else:
-    swap("src/main/java/com/pizzatechnologies/boma/MainActivity.java",
-         ("    private WebView web;\n", "    private Page web;\n"),
-         ("web = new WebView(this);", "web = new Page(this);"),
-         ("    private final class Pages extends WebViewClient {\n", """    private static final class Page extends WebView {
-        private boolean ready;
-        Page(android.content.Context context) { super(context); }
-        @Override
-        public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
-  return ready ? super.getAccessibilityNodeProvider() : null;
-        }
-        void ready(boolean now) {
-  ready = now;
-  sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
-        }
+    # A bare app with two plain pages and ordinary links between them. Nothing of Boma's is in it.
+    import os
+    os.makedirs("../build/plain", exist_ok=True)
+    page = "<!doctype html><meta name=viewport content='width=device-width'><title>Plain</title><h1>Plain</h1><p>{}</p><form><label for=a>Words</label><input id=a><button type=button>Go</button></form><p><a href={}.html>{}</a></p><p>The end</p>"
+    open("../build/plain/a.html", "w").write(page.format("Don't have Boma at home yet?", "b", "Try the practice house"))
+    open("../build/plain/b.html", "w").write(page.format("Unlock the front door", "a", "Connect your home"))
+    open("src/main/java/com/pizzatechnologies/boma/MainActivity.java", "w").write("""package com.pizzatechnologies.boma;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+public final class MainActivity extends Activity {
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        WebView web = new WebView(this);
+        web.getSettings().setAllowFileAccess(true);
+        web.setWebViewClient(new WebViewClient());
+        web.setFitsSystemWindows(true);
+        setContentView(web);
+        web.loadUrl("file:///android_asset/plain/a.html");
     }
-
-    private final class Pages extends WebViewClient {
-        @Override
-        public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) { web.ready(false); }
-
-"""),
-         ("            if (opening == null || !url.startsWith(opening + \"/\")) return;\n",
-          "            web.ready(true);\n            if (opening == null || !url.startsWith(opening + \"/\")) return;\n"))
+}
+""")

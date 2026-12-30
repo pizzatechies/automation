@@ -25,19 +25,19 @@ WHOLE = {"practice house": ("Unlock the front door", "Connect your home"), "firs
 def judge(page, turn):
     if not early: time.sleep(5)
     since = time.time(); nodes = []
-    while time.time() < since + 15:
+    while time.time() < since + 10:
         nodes = look()
         if all(pick(nodes, w) for w in WHOLE[page]) and pick(nodes, "", "EditText"): print(f"RESULT {page} {turn}: complete", flush=True); return nodes
         if pick(nodes, "Wait"): tap(pick(nodes, "Wait"))
         time.sleep(.2)
-    print(f"RESULT {page} {turn}: INCOMPLETE, {len(nodes)} parts; {ask(b'b')}", flush=True)
+    print(f"RESULT {page} {turn}: INCOMPLETE, {len(nodes)} parts; {ask(b'b')[:60]}", flush=True)
     after = look(); print(f"RESULT     afterwards {len(after)} parts, whole: {all(pick(after, w) for w in WHOLE[page]) and bool(pick(after, '', 'EditText'))}", flush=True)
-nodes = None; end = time.time() + 480
+nodes = None; end = time.time() + 270
 for turn in range(1, 41):
     if time.time() > end: break
     if not nodes: begin(); nodes = judge("first screen", f"{turn} (fresh)")
     if not nodes: continue
-    tap(pick(nodes, "Try the practice house", "Button")); nodes = judge("practice house", turn)
+    tap(pick(nodes, "Try the practice house")); nodes = judge("practice house", turn)
     if not nodes: continue
     tap(pick(nodes, "Connect your home")); nodes = judge("first screen", turn)
 reader.kill()
