@@ -92,7 +92,8 @@ or Windows can't reach the Bluetooth radio.
    docker compose up -d boma
    ```
 
-5. Open `http://<that computer's address>:8800` on your phone. From the browser's menu, choose Add to Home Screen.
+5. Open `http://<that computer's address>:8800` on your phone. From the browser's menu, choose Add to Home Screen. Or
+   install the Boma app and type that address in it.
 
 To see the password again:
 
@@ -102,6 +103,25 @@ docker compose exec boma cat /data/password.txt
 
 **Name plugs after what is plugged into them.** Boma knows to be careful with "Heater plug" or "Fridge plug". It can't
 know what is behind "Plug 3".
+
+## Phone apps
+
+The Android and iPhone apps open the Boma in your home, or a practice house that works without internet. They need Android
+7 or iOS 16, or newer. Signing in and everything else is the same as in the browser.
+
+To build them, first make the pages that go inside:
+
+```bash
+pip install . && python scripts/build_phone_web.py
+```
+
+- **Android** (`phone/android`): run `./gradlew assembleRelease`, then sign the APK with Pizza Technologies' key using
+  `apksigner`. The key isn't in this repository.
+- **iPhone** (`phone/ios`): needs a Mac with Xcode. Run `xcodegen`, open `Boma.xcodeproj`, choose your Apple team and
+  press Run.
+
+The [Phone apps](.github/workflows/phone-apps.yml) workflow builds both without signing them, and uses each one on a
+virtual phone.
 
 ## Bluetooth
 

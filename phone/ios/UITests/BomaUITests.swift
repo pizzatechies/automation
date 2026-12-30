@@ -37,7 +37,8 @@ final class BomaUITests: XCTestCase {
         see("Don’t have Boma at home yet?")
         photo("1-start")
         press("Try the practice house")
-        press("Unlock the front door")
+        press("Unlock the front door") // fills in the message
+        press("Send")
         see("Asking because it unlocks a door")
         photo("2-practice-ask")
         press("Approve")

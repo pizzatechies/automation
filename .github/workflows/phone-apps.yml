@@ -35,33 +35,47 @@ jobs:
         working-directory: phone/android
       - uses: actions/upload-artifact@v4
         with: { name: android-unsigned, path: phone/android/build/outputs/apk/release/*.apk, if-no-files-found: error }
+
+  try-android:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { android: 36, use: "10.0.2.2:8800 10.0.2.2:8801" }
+          - { android: 24, use: old } # the oldest it supports, with the browser part it came with
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/download-artifact@v4
+        with: { name: android-unsigned }
+      - run: pip install --quiet .
       - name: Sign a copy with a throwaway key, only to try it here
         run: |
           keytool -genkeypair -keystore /tmp/try.jks -storepass throwaway -alias try -keyalg RSA -dname CN=Try 2>/dev/null
-          "$ANDROID_HOME"/build-tools/36.0.0/apksigner sign --ks /tmp/try.jks --ks-pass pass:throwaway --out /tmp/try.apk phone/android/build/outputs/apk/release/*.apk
-      - name: Use it on a new phone and on the oldest one it supports
+          "$ANDROID_HOME"/build-tools/36.0.0/apksigner sign --ks /tmp/try.jks --ks-pass pass:throwaway --out /tmp/try.apk Boma-release-unsigned.apk
+      - name: Use it on a virtual phone
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          IMAGE="system-images;android-${{ matrix.android }};google_apis;x86_64"
           python -m boma > /tmp/boma.log 2>&1 &
           python -m http.server 8801 --directory docs > /dev/null 2>&1 &
-          try() { # <system image> <what to run>
-            (yes || true) | sdkmanager --install emulator platform-tools "$1" > /dev/null
-            echo no | avdmanager --silent create avd --force --name try --package "$1" --device pixel_5
-            emulator -avd try -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > /tmp/emulator.log 2>&1 &
-            timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
-            adb shell settings put global window_animation_scale 0
-            sleep 10; adb install /tmp/try.apk
-            shift; python phone/android/test_on_phone.py photos "$@"
-            adb emu kill; sleep 8
-          }
-          try "system-images;android-24;google_apis;x86_64" old
-          try "system-images;android-36;google_apis;x86_64" 10.0.2.2:8800 10.0.2.2:8801
+          (yes || true) | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
+          echo no | avdmanager --silent create avd --force --name try --package "$IMAGE" --device pixel_5
+          emulator -avd try -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > /tmp/emulator.log 2>&1 &
+          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb shell settings put global window_animation_scale 0
+          sleep 10; adb install /tmp/try.apk
+          python phone/android/test_on_phone.py photos ${{ matrix.use }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: android-photos, path: photos }
+        with: { name: "android-photos-${{ matrix.android }}", path: photos }
 
   iphone:
     runs-on: macos-latest
@@ -80,6 +94,16 @@ jobs:
           zip -qry Boma-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with: { name: iphone-unsigned, path: Boma-unsigned.ipa, if-no-files-found: error }
+
+  try-iphone:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install --quiet . && python scripts/build_phone_web.py
+      - run: brew install --quiet xcodegen && cd phone/ios && xcodegen
       - name: Use it on a virtual iPhone
         run: |
           python -m boma > /tmp/boma.log 2>&1 &
