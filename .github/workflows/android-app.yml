@@ -44,10 +44,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { android: 36, use: "10.0.2.2:8800 10.0.2.2:8801" }
-          - { android: 35, use: "10.0.2.2:8800 10.0.2.2:8801" }
-          - { android: 34, use: "10.0.2.2:8800 10.0.2.2:8801" }
-          - { android: 24, use: old } # the oldest it supports, with the browser part it came with
+          - { android: 36, graphics: lavapipe, use: "10.0.2.2:8800 10.0.2.2:8801" }
+          - { android: 36, graphics: swangle, use: "10.0.2.2:8800 10.0.2.2:8801" }
+          - { android: 35, graphics: lavapipe, use: "10.0.2.2:8800 10.0.2.2:8801" }
+          - { android: 34, graphics: swangle, use: "10.0.2.2:8800 10.0.2.2:8801" }
+          - { android: 24, graphics: swiftshader_indirect, use: old } # the oldest it supports, with the browser part it came with
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -70,14 +71,14 @@ jobs:
           python -m http.server 8801 --directory docs > /dev/null 2>&1 &
           (yes || true) | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
           echo no | avdmanager --silent create avd --force --name try --package "$IMAGE" --device pixel_5
-          emulator -avd try -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -feature -Vulkan -memory 3072 > /tmp/emulator.log 2>&1 || echo "The virtual phone itself stopped: $?" >> /tmp/emulator.log &
+          emulator -avd try -no-window -no-audio -no-boot-anim -no-snapshot -gpu ${{ matrix.graphics }} -memory 3072 > /tmp/emulator.log 2>&1 || echo "The virtual phone itself stopped: $?" >> /tmp/emulator.log &
           timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           adb shell settings put global window_animation_scale 0
           sleep 10; adb install /tmp/try.apk
           python phone/android/test_on_phone.py photos ${{ matrix.use }}
       - name: Say what the virtual phone itself was doing
         if: failure()
-        run: tail -8 /tmp/emulator.log; free -m; sudo dmesg | tail -5; timeout 20 "$ANDROID_HOME"/platform-tools/adb logcat -d -t 200 "*:E" || true
+        run: tail -8 /tmp/emulator.log; free -m; sudo dmesg | tail -5; timeout 20 "$ANDROID_HOME"/platform-tools/adb shell "dumpsys activity exit-info com.pizzatechnologies.boma | head -40; logcat -d -b crash -t 60" || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "android-photos-${{ matrix.android }}", path: photos }
+        with: { name: "android-photos-${{ matrix.android }}-${{ matrix.graphics }}", path: photos }
