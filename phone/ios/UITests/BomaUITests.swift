@@ -5,11 +5,14 @@ import XCTest
 final class BomaUITests: XCTestCase {
     private let app = XCUIApplication()
 
-    private func see(_ words: String, _ seconds: TimeInterval = 20, line: UInt = #line) {
-        let found = app.webViews.descendants(matching: .any)
+    private func words(_ words: String) -> XCUIElement {
+        app.webViews.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words)).firstMatch
+    }
+
+    private func see(_ words: String, _ seconds: TimeInterval = 20, line: UInt = #line) {
         let start = Date()
-        XCTAssertTrue(found.waitForExistence(timeout: seconds), "Never saw “\(words)”", line: line)
+        XCTAssertTrue(self.words(words).waitForExistence(timeout: seconds), "Never saw “\(words)”", line: line)
         let took = Int(Date().timeIntervalSince(start))
         if took > 3 { print("BOMA NOTE: \(took) seconds until “\(words)”, line \(line)") }
     }
@@ -73,6 +76,25 @@ final class BomaUITests: XCTestCase {
         return seen.count
     }
 
+    /// Watches the screen while the app is connecting. It must never be empty.
+    private func watch(_ what: String, until answer: XCUIElement, line: UInt = #line) {
+        let start = Date()
+        var empty = 0, looks = 0, there = false
+        while !there, Date().timeIntervalSince(start) < 30 {
+            looks += 1
+            if colours() < 6 {
+                empty += 1
+                if empty == 1 { photo("empty-" + what) }
+            }
+            there = answer.exists
+        }
+        // Once more, now that the answer is there: the screen has to show it too.
+        if colours() < 6 { empty += 1; photo("empty-at-the-end-" + what) }
+        print("BOMA NOTE: \(what): \(Int(Date().timeIntervalSince(start))) seconds, empty in \(empty) of \(looks + 1) looks")
+        XCTAssertTrue(there, "Never got an answer (\(what))", line: line)
+        XCTAssertEqual(empty, 0, "The screen was empty while connecting (\(what))", line: line)
+    }
+
     /// Leaves the app the way people do, then starts it from nothing.
     private func reopen() {
         XCUIDevice.shared.press(.home)
@@ -121,15 +143,15 @@ final class BomaUITests: XCTestCase {
         type("http://boma.example.com", into: address)
         press("Connect")
         see("has to start with https")
-        type("127.0.0.1:9", into: address)
-        press("Connect")
-        see("Can’t reach Boma there")
         type(stranger, into: address)
         press("Connect")
-        see("isn’t Boma")
+        watch("not Boma", until: words("isn’t Boma"))
         type(home, into: address)
-        press("Connect")
-        type("mango-tree-roof", into: app.webViews.secureTextFields.firstMatch)
+        address.typeText("\n") // the keyboard's own Go
+        let password = app.webViews.secureTextFields.firstMatch
+        watch("home", until: password)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The keyboard stayed open over the home")
+        type("mango-tree-roof", into: password)
         photo("5-sign-in")
         press("Sign in")
         press("House")
@@ -149,23 +171,11 @@ final class BomaUITests: XCTestCase {
         let elsewhere = mac.components(separatedBy: ".").dropLast().joined(separator: ".") + ".251:8800"
         app.launch()
         see("Don’t have Boma at home yet?")
-        for (what, there) in [("nothing listens", mac + ":8899"), ("no such machine", elsewhere), ("port 9", "127.0.0.1:9")] {
+        for (what, there) in [("nothing listens", mac + ":8899"), ("the same again", mac + ":8899"),
+                              ("no such machine", elsewhere), ("a refused number", mac + ":9")] {
             type(there, into: app.webViews.textFields.firstMatch)
             press("Connect")
-            let start = Date()
-            var empty = 0, looks = 0
-            let sorry = app.webViews.descendants(matching: .any)
-                .matching(NSPredicate(format: "label CONTAINS %@", "Can’t reach Boma there")).firstMatch
-            while Date().timeIntervalSince(start) < 30 {
-                looks += 1
-                if colours() < 6 {
-                    empty += 1
-                    if empty == 1 { photo("empty-" + what) }
-                } else if sorry.exists { break }
-            }
-            print("BOMA NOTE: \(what): \(Int(Date().timeIntervalSince(start))) seconds, \(empty) of \(looks) looks empty")
-            XCTAssertTrue(sorry.exists, "Never said it can't reach Boma (\(what))")
-            XCTAssertEqual(empty, 0, "The screen was empty while connecting (\(what))")
+            watch(what, until: words("Can’t reach Boma there"))
         }
     }
 }

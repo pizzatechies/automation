@@ -8,30 +8,43 @@ final class HomeViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private static let isBoma = "!!document.querySelector('meta[name=\"apple-mobile-web-app-title\"][content=\"Boma\"]')"
 
     private let saved = UserDefaults.standard
-    private var web: WKWebView!
+    /// The pages that come with the app: the first screen and the practice house.
+    private var door: WKWebView!
+    /// The home. It loads behind the first screen, which stays in view until the home is ready to be seen.
+    private var house: WKWebView?
     /// The home being opened, until its page has arrived.
     private var opening: String?
     private var giveUp: Timer?
+    private var turn = 0
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let dusk = UIColor(named: "Dusk")
-        view.backgroundColor = dusk
+        view.backgroundColor = UIColor(named: "Dusk")
+        door = page()
+        view.addSubview(door)
+        fill(door)
+        let home = saved.string(forKey: "home")
+        if home == Self.practice { openPractice() } else { start(home == nil ? "" : "open") }
+    }
 
+    private func page() -> WKWebView {
         let settings = WKWebViewConfiguration()
         settings.setURLSchemeHandler(BundledFiles(), forURLScheme: BundledFiles.scheme)
         settings.applicationNameForUserAgent = "BomaApp/1.0"
-        web = WKWebView(frame: .zero, configuration: settings)
+        let web = WKWebView(frame: view.bounds, configuration: settings)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.isOpaque = false
-        web.backgroundColor = dusk
-        web.scrollView.backgroundColor = dusk
+        web.backgroundColor = view.backgroundColor
+        web.scrollView.backgroundColor = view.backgroundColor
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(web)
+        return web
+    }
+
+    private func fill(_ web: WKWebView) {
         // The keyboard guide sits at the bottom of the safe area until the keyboard opens.
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -39,45 +52,70 @@ final class HomeViewController: UIViewController, WKNavigationDelegate, WKUIDele
             web.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             web.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
+    }
 
-        let home = saved.string(forKey: "home")
-        if home == Self.practice { openPractice() } else { start(home == nil ? "" : "open") }
+    /// Lets go of the home, whether it is open or still being opened.
+    private func leave() {
+        opening = nil
+        giveUp?.invalidate()
+        house?.navigationDelegate = nil // so that it can't report anything any more
+        house?.stopLoading()
+        house?.removeFromSuperview()
+        house = nil
+        door.isHidden = false
     }
 
     /// Shows the first screen. "open" makes it go straight on to the saved home.
     private func start(_ state: String) {
-        opening = nil
-        giveUp?.invalidate()
+        leave()
+        turn += 1
         var parts = URLComponents(string: BundledFiles.root + "index.html")!
         var said = URLComponents()
         said.queryItems = [URLQueryItem(name: "to", value: saved.string(forKey: "last") ?? ""),
-                           URLQueryItem(name: "state", value: state)]
+                           URLQueryItem(name: "state", value: state),
+                           URLQueryItem(name: "turn", value: "\(turn)")] // a new address each time, or the page would reload
         parts.percentEncodedFragment = said.percentEncodedQuery
-        web.load(URLRequest(url: parts.url!))
+        door.load(URLRequest(url: parts.url!))
     }
 
     private func openPractice() {
+        leave()
         saved.set(Self.practice, forKey: "home")
-        web.load(URLRequest(url: URL(string: BundledFiles.root + "practice/index.html")!))
+        door.load(URLRequest(url: URL(string: BundledFiles.root + "practice/index.html")!))
     }
 
     private func connect(_ home: String) {
-        guard let page = URL(string: home + "/") else { return }
+        guard let address = URL(string: home + "/") else { return }
         saved.set(home, forKey: "home")
         saved.set(home, forKey: "last")
+        leave()
+        view.endEditing(true) // the keyboard belongs to the first screen
         opening = home
-        giveUp?.invalidate()
         giveUp = Timer.scheduledTimer(withTimeInterval: Self.patience, repeats: false) { [weak self] _ in
-            self?.web.stopLoading()
             self?.start("lost")
         }
-        web.load(URLRequest(url: page))
+        let web = page()
+        web.accessibilityElementsHidden = true
+        view.insertSubview(web, belowSubview: door)
+        fill(web)
+        house = web
+        web.load(URLRequest(url: address))
+    }
+
+    /// Puts the home in view once it has been drawn, so that there is no empty moment in between.
+    private func enter(_ web: WKWebView) {
+        web.takeSnapshot(with: nil) { [weak self] _, _ in
+            guard let self, web === self.house else { return }
+            web.accessibilityElementsHidden = false
+            self.door.isHidden = true
+            UIAccessibility.post(notification: .screenChanged, argument: web)
+        }
     }
 
     /// What the pages ask the app to do. Only the app's own first screen may choose which home to open.
-    private func obey(_ order: URL) {
+    private func obey(_ order: URL, from web: WKWebView) {
         guard let parts = URLComponents(url: order, resolvingAgainstBaseURL: false) else { return }
-        let onFirstScreen = web.url?.absoluteString.hasPrefix(BundledFiles.root + "index.html") == true
+        let onFirstScreen = web === door && web.url?.absoluteString.hasPrefix(BundledFiles.root + "index.html") == true
         switch parts.path {
         case "home":
             saved.removeObject(forKey: "home")
@@ -98,10 +136,10 @@ final class HomeViewController: UIViewController, WKNavigationDelegate, WKUIDele
         guard let to = action.request.url else { return decisionHandler(.cancel) }
         if to.scheme == "boma-app" {
             decisionHandler(.cancel)
-            return obey(to)
+            return obey(to, from: webView)
         }
-        let address = to.absoluteString, home = saved.string(forKey: "home") ?? Self.practice
-        if action.targetFrame != nil, address.hasPrefix(BundledFiles.root) || address.hasPrefix(home + "/") {
+        let mine = webView === door ? BundledFiles.root : (saved.string(forKey: "home") ?? Self.practice) + "/"
+        if action.targetFrame != nil, to.absoluteString.hasPrefix(mine) {
             return decisionHandler(.allow)
         }
         decisionHandler(.cancel)
@@ -120,16 +158,20 @@ final class HomeViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        if arrived(webView) { giveUp?.invalidate() }
+        if webView === house, arrived(webView) { giveUp?.invalidate() }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard arrived(webView) else { return }
+        guard webView === house, opening != nil else { return }
+        // An iPhone refuses some numbers after the colon, such as 9 or 6000. It doesn't call that a failure: it opens an
+        // empty page from nowhere instead.
+        guard arrived(webView) else { return start("lost") }
         opening = nil
         webView.evaluateJavaScript(Self.isBoma) { [weak self] answer, _ in
-            if answer as? Bool == true { return }
-            self?.saved.removeObject(forKey: "home")
-            self?.start("stranger")
+            guard let self, webView === self.house else { return }
+            if answer as? Bool == true { return self.enter(webView) }
+            self.saved.removeObject(forKey: "home")
+            self.start("stranger")
         }
     }
 
@@ -141,11 +183,15 @@ final class HomeViewController: UIViewController, WKNavigationDelegate, WKUIDele
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let code = (error as NSError).code
         // Cancelled, or handed over to `obey`.
-        if opening == nil || code == NSURLErrorCancelled || code == 102 { return }
+        if webView !== house || opening == nil || code == NSURLErrorCancelled || code == 102 { return }
         let certificate = [NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasBadDate,
                            NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorServerCertificateNotYetValid,
                            NSURLErrorSecureConnectionFailed]
         start(certificate.contains(code) ? "unsafe" : "lost")
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if webView === house, opening != nil, (error as NSError).code != NSURLErrorCancelled { start("lost") }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
