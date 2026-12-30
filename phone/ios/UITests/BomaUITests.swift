@@ -1,6 +1,7 @@
 import XCTest
 
 /// Uses the app the way a person would. BOMA_HOME is a real Boma, STRANGER is some other web server.
+/// Starts from an app that was never opened before: the workflow removes it first.
 final class BomaUITests: XCTestCase {
     private let app = XCUIApplication()
 
@@ -47,6 +48,29 @@ final class BomaUITests: XCTestCase {
             photo("typed-nothing-\(turn)")
         }
         XCTFail("“\(words)” never arrived in the field", line: line)
+    }
+
+    /// How many different colours a screenshot has below the clock. A page has plenty, an empty screen has one or two.
+    private func colours() -> Int {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage else { return 0 }
+        let wide = 60, high = 130
+        var dots = [UInt8](repeating: 0, count: wide * high * 4)
+        let drawn = dots.withUnsafeMutableBytes { room -> Bool in
+            guard let paper = CGContext(data: room.baseAddress, width: wide, height: high, bitsPerComponent: 8,
+                                        bytesPerRow: wide * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            paper.draw(image, in: CGRect(x: 0, y: 0, width: wide, height: high))
+            return true
+        }
+        guard drawn else { return 0 }
+        var seen = Set<Int>()
+        for row in high / 8 ..< high * 9 / 10 {
+            for column in 0 ..< wide {
+                let at = (row * wide + column) * 4
+                seen.insert(Int(dots[at] / 16) << 8 | Int(dots[at + 1] / 16) << 4 | Int(dots[at + 2] / 16))
+            }
+        }
+        return seen.count
     }
 
     /// Leaves the app the way people do, then starts it from nothing.
@@ -116,5 +140,32 @@ final class BomaUITests: XCTestCase {
         see("Open a different home")
         app.webViews.links["Open a different home"].firstMatch.tap()
         see("Don’t have Boma at home yet?")
+    }
+
+    /// Boma is switched off, or the phone isn't at home. The app has to say so, and never show an empty screen.
+    func test3NobodyHome() throws {
+        let home = try XCTUnwrap(ProcessInfo.processInfo.environment["BOMA_HOME"])
+        let mac = try XCTUnwrap(home.components(separatedBy: ":").first)
+        let elsewhere = mac.components(separatedBy: ".").dropLast().joined(separator: ".") + ".251:8800"
+        app.launch()
+        see("Don’t have Boma at home yet?")
+        for (what, there) in [("nothing listens", mac + ":8899"), ("no such machine", elsewhere), ("port 9", "127.0.0.1:9")] {
+            type(there, into: app.webViews.textFields.firstMatch)
+            press("Connect")
+            let start = Date()
+            var empty = 0, looks = 0
+            let sorry = app.webViews.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@", "Can’t reach Boma there")).firstMatch
+            while Date().timeIntervalSince(start) < 30 {
+                looks += 1
+                if colours() < 6 {
+                    empty += 1
+                    if empty == 1 { photo("empty-" + what) }
+                } else if sorry.exists { break }
+            }
+            print("BOMA NOTE: \(what): \(Int(Date().timeIntervalSince(start))) seconds, \(empty) of \(looks) looks empty")
+            XCTAssertTrue(sorry.exists, "Never said it can't reach Boma (\(what))")
+            XCTAssertEqual(empty, 0, "The screen was empty while connecting (\(what))")
+        }
     }
 }
