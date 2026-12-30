@@ -109,7 +109,9 @@ public final class MainActivity extends Activity {
         String page = web.getUrl();
         if (what.equals("home")) {
             saved.edit().remove("home").apply();
-            start("");
+            // A fresh page, not a new address in the old one: on Android 15 and 16 that can leave screen readers
+            // with nothing to read.
+            recreate();
         } else if (page != null && page.startsWith(FILES + "index.html")) {
             if (what.equals("practice")) practice();
             else if (what.startsWith("connect?to=")) connect(Uri.decode(what.substring("connect?to=".length())));
@@ -142,8 +144,7 @@ public final class MainActivity extends Activity {
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri to = request.getUrl();
             if ("boma-app".equals(to.getScheme())) {
-                // After this tap is dealt with. Loading a page in the middle of it can leave screen readers with nothing to read.
-                view.post(() -> obey(to));
+                view.post(() -> obey(to)); // once this tap has been dealt with
                 return true;
             }
             String home = saved.getString("home", PRACTICE);
