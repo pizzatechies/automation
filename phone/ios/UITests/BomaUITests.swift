@@ -7,7 +7,10 @@ final class BomaUITests: XCTestCase {
     private func see(_ words: String, _ seconds: TimeInterval = 20, line: UInt = #line) {
         let found = app.webViews.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words)).firstMatch
+        let start = Date()
         XCTAssertTrue(found.waitForExistence(timeout: seconds), "Never saw “\(words)”", line: line)
+        let took = Int(Date().timeIntervalSince(start))
+        if took > 3 { print("BOMA NOTE: \(took) seconds until “\(words)”, line \(line)") }
     }
 
     private func photo(_ name: String) {

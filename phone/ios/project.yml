@@ -53,4 +53,4 @@ targets:
 schemes:
   Boma:
     build: { targets: { Boma: all, BomaUITests: [test] } }
-    test: { targets: [BomaUITests] }
+    test: { targets: [BomaUITests], preferredScreenCaptureFormat: screenRecording, deleteScreenshotsWhenEachTestSucceeds: false }
