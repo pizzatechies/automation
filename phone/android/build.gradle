@@ -1,0 +1,31 @@
+plugins { id "com.android.application" version "8.13.2" }
+
+def pages = file("../build")
+
+android {
+    namespace = "com.pizzatechnologies.boma"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "com.pizzatechnologies.boma"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+    sourceSets.main.assets.srcDirs = [pages]
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    // The release build comes out unsigned. Signing it needs Pizza Technologies' key, which is never kept here.
+    buildTypes.release.minifyEnabled = false
+    lint.disable += ["SetJavaScriptEnabled"]
+}
+
+tasks.named("preBuild") {
+    doFirst {
+        if (!new File(pages, "web/practice/index.html").exists()) {
+            throw new GradleException("Run `python scripts/build_phone_web.py` first.")
+        }
+    }
+}

@@ -1,0 +1,87 @@
+import XCTest
+
+/// Uses the app the way a person would. BOMA_HOME is a real Boma, STRANGER is some other web server.
+final class BomaUITests: XCTestCase {
+    private let app = XCUIApplication()
+
+    private func see(_ words: String, _ seconds: TimeInterval = 20, line: UInt = #line) {
+        let found = app.webViews.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words)).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: seconds), "Never saw “\(words)”", line: line)
+    }
+
+    private func photo(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    private func press(_ name: String, line: UInt = #line) {
+        let button = app.webViews.buttons[name].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "No button “\(name)”", line: line)
+        button.tap()
+    }
+
+    private func type(_ words: String, into field: XCUIElement, line: UInt = #line) {
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "No field to type in", line: line)
+        field.tap()
+        if let old = field.value as? String, !old.isEmpty {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+        }
+        field.typeText(words)
+    }
+
+    func test1PracticeHouse() {
+        app.launch()
+        see("Don’t have Boma at home yet?")
+        photo("1-start")
+        press("Try the practice house")
+        press("Unlock the front door")
+        see("Asking because it unlocks a door")
+        photo("2-practice-ask")
+        press("Approve")
+        type("turn off the TV", into: app.webViews.textViews.firstMatch)
+        photo("3-practice-keyboard")
+        press("Send")
+        see("Turn off TV (Lounge)")
+        press("House")
+        see("Upstairs")
+        photo("4-practice-house")
+        app.terminate()
+        app.launch()
+        see("Nothing here is real")
+        app.webViews.links["Connect your home"].firstMatch.tap()
+        see("Don’t have Boma at home yet?")
+    }
+
+    func test2RealHome() throws {
+        let env = ProcessInfo.processInfo.environment
+        let home = try XCTUnwrap(env["BOMA_HOME"]), stranger = try XCTUnwrap(env["STRANGER"])
+        app.launch()
+        let address = app.webViews.textFields.firstMatch
+        type("http://boma.example.com", into: address)
+        press("Connect")
+        see("has to start with https")
+        type("127.0.0.1:9", into: address)
+        press("Connect")
+        see("Can’t reach Boma there")
+        type(stranger, into: address)
+        press("Connect")
+        see("isn’t Boma")
+        type(home, into: address)
+        press("Connect")
+        type("mango-tree-roof", into: app.webViews.secureTextFields.firstMatch)
+        photo("5-sign-in")
+        press("Sign in")
+        press("House")
+        see("Upstairs")
+        photo("6-home")
+        app.terminate()
+        app.launch()
+        press("House")
+        see("Open a different home")
+        app.webViews.links["Open a different home"].firstMatch.tap()
+        see("Don’t have Boma at home yet?")
+    }
+}

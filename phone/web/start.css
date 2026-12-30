@@ -1,0 +1,5 @@
+/* The app's first screen. The rest comes from Boma's own style.css. */
+.door { min-height: 100vh; min-height: 100dvh; }
+.door form { margin-bottom: 1.25rem; }
+.or { color: var(--haze); }
+#practice { min-width: 14rem; margin-bottom: 1.75rem; }

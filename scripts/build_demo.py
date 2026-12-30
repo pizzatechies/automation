@@ -53,7 +53,7 @@ def swap(text: str, old: str, new: str) -> str:
     return text.replace(old, new)
 
 
-def page() -> str:
+def page(about: str, words: str) -> str:
     html = (ROOT / "boma/web/index.html").read_text()
     for name in ("manifest.webmanifest", "fonts/bricolage.woff2", "style.css", "icons/favicon-64.png",
                  "icons/apple-touch-icon.png"):
@@ -70,7 +70,7 @@ def page() -> str:
   <meta property="og:description" content="{LINE}">
   <meta property="og:image" content="{URL}icons/boma-512.png">""")
     html = swap(html, 'content="The AI that looks after your home. Powered by Pizza Technologies."', f'content="{LINE}"')
-    return swap(html, '    <section id="asks"', f"""    <p class="demo">Nothing here is real. <a href="{ABOUT}">Get Boma for your home</a></p>
+    return swap(html, '    <section id="asks"', f"""    <p class="demo">Nothing here is real. <a href="{about}">{words}</a></p>
 
     <section id="asks\"""")
 
@@ -83,7 +83,7 @@ STYLE = """
 """
 
 
-def build(out: Path) -> None:
+def build(out: Path, about: str = ABOUT, words: str = "Get Boma for your home") -> None:
     web = ROOT / "boma/web"
     out.mkdir(parents=True, exist_ok=True)
     for folder in ("fonts", "icons"):
@@ -94,7 +94,7 @@ def build(out: Path) -> None:
     data = json.dumps(tables(), ensure_ascii=False, indent=1)
     (out / "data.js").write_text(f"// Made by scripts/build_demo.py from Boma's own tables. Don't edit by hand.\nexport default {data};\n")
     (out / "style.css").write_text(swap((web / "style.css").read_text(), 'url("/fonts/', 'url("fonts/') + STYLE)
-    (out / "index.html").write_text(page())
+    (out / "index.html").write_text(page(about, words))
     manifest = json.loads((web / "manifest.webmanifest").read_text())
     manifest |= {"name": "Boma demo", "short_name": "Boma demo", "description": LINE, "start_url": "./", "scope": "./"}
     for icon in manifest["icons"]:

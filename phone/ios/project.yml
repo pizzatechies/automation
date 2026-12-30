@@ -1,0 +1,56 @@
+# The Xcode project is made from this file: `cd phone/ios && xcodegen`.
+name: Boma
+options:
+  bundleIdPrefix: com.pizzatechnologies
+  deploymentTarget: { iOS: "16.0" }
+settings:
+  SWIFT_VERSION: "5.0"
+  MARKETING_VERSION: "1.0.0"
+  CURRENT_PROJECT_VERSION: "1"
+  TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  Boma:
+    type: application
+    platform: iOS
+    sources:
+      - Boma
+      - { path: ../build/web, type: folder, buildPhase: resources }
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.pizzatechnologies.boma
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Boma/Info.plist
+      properties:
+        CFBundleDisplayName: Boma
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.lifestyle
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: { UIColorName: Dusk }
+        UIUserInterfaceStyle: Dark
+        UISupportedInterfaceOrientations:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad:
+          [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown,
+           UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Main
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        NSLocalNetworkUsageDescription: Boma uses your Wi-Fi to talk to the Boma computer in your home.
+        # Boma at home has no certificate, so plain http has to work. start.js allows it only for home addresses.
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoadsInWebContent: true }
+  BomaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: Boma }]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      PRODUCT_BUNDLE_IDENTIFIER: com.pizzatechnologies.boma.uitests
+schemes:
+  Boma:
+    build: { targets: { Boma: all, BomaUITests: [test] } }
+    test: { targets: [BomaUITests] }

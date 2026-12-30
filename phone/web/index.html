@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Boma</title>
+  <link rel="stylesheet" href="practice/style.css">
+  <link rel="stylesheet" href="start.css">
+</head>
+<body>
+  <main class="door">
+    <img class="door-icon" src="practice/icons/boma-512.png" width="180" height="180" alt="">
+    <h1>Boma</h1>
+    <p id="line" class="door-line">The AI that looks after your home</p>
+    <form id="connect" novalidate>
+      <label for="address">Your Boma’s address</label>
+      <div class="field">
+        <input id="address" type="text" inputmode="url" autocapitalize="none" autocomplete="off" autocorrect="off"
+               spellcheck="false" placeholder="192.168.1.20:8800" enterkeyhint="go">
+        <button id="go" class="primary">Connect</button>
+      </div>
+      <p id="problem" class="problem" role="alert"></p>
+      <p class="hint">This is the address you open Boma with in a browser. Your phone needs to be on your home Wi-Fi.</p>
+    </form>
+    <p class="or">Don’t have Boma at home yet?</p>
+    <button id="practice" type="button">Try the practice house</button>
+    <a class="powered" href="https://pizzatechnologies.dpdns.org">
+      <img src="practice/icons/pizza-technologies.png" width="28" height="28" alt="">
+      <span>Powered by <b>Pizza Technologies</b></span>
+    </a>
+  </main>
+  <script src="start.js"></script>
+</body>
+</html>

@@ -7,3 +7,13 @@ data/
 homeassistant/
 *.egg-info/
 .home-assistant-test/
+
+phone/build/
+phone/android/build/
+phone/android/.gradle/
+phone/android/local.properties
+phone/ios/Boma.xcodeproj/
+phone/ios/Boma/Info.plist
+*.jks
+*.apk
+*.ipa
