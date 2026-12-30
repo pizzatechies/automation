@@ -142,7 +142,8 @@ public final class MainActivity extends Activity {
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri to = request.getUrl();
             if ("boma-app".equals(to.getScheme())) {
-                obey(to);
+                // After this tap is dealt with. Loading a page in the middle of it can leave screen readers with nothing to read.
+                view.post(() -> obey(to));
                 return true;
             }
             String home = saved.getString("home", PRACTICE);
