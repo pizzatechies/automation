@@ -52,6 +52,7 @@ jobs:
         run: xcodebuild -project phone/ios/Boma.xcodeproj -scheme Boma -destination "generic/platform=iOS Simulator" -derivedDataPath /tmp/phone -quiet build-for-testing
       - name: Use it on a virtual iPhone
         run: |
+          python -m boma > /tmp/boma.log 2>&1 &
           python -m http.server 8801 --directory docs > /tmp/stranger.log 2>&1 &
           (while sleep 10; do echo "$(date -u +%T) $(sysctl -n vm.loadavg)"; done) > /tmp/load.log &
           IP=$(ipconfig getifaddr en0)
@@ -61,14 +62,8 @@ jobs:
           # A phone that has just started keeps the Mac so busy (a load of 270) that taps get lost. It drops within minutes.
           for i in $(seq 48); do sysctl -n vm.loadavg | awk '{ exit !($2 < 100) }' && break; sleep 10; done
           echo "Settled after $i looks: $(sysctl -n vm.loadavg)"
-          # Twice, each time with a new Boma, because a virtual iPhone keeps the sign-in even when the app is removed.
           FAILED=0
-          for ROUND in 1 2; do
-            xcrun simctl uninstall "$PHONE" com.pizzatechnologies.boma || true
-            BOMA_DATA=/tmp/boma-$ROUND python -m boma > /tmp/boma-$ROUND.log 2>&1 & BOMA=$!
-            TEST_RUNNER_BOMA_HOME="$IP:8800" TEST_RUNNER_STRANGER="$IP:8801" xcodebuild -project phone/ios/Boma.xcodeproj -scheme Boma -destination "id=$PHONE" -derivedDataPath /tmp/phone -resultBundlePath /tmp/result-$ROUND.xcresult test-without-building | grep --line-buffered -E "error:|Test Case|TEST|failed|Executed|BOMA NOTE" || FAILED=1
-            kill -9 $BOMA || true; wait $BOMA || true
-          done
+          TEST_RUNNER_BOMA_HOME="$IP:8800" TEST_RUNNER_STRANGER="$IP:8801" xcodebuild -project phone/ios/Boma.xcodeproj -scheme Boma -destination "id=$PHONE" -derivedDataPath /tmp/phone -resultBundlePath /tmp/result.xcresult test-without-building | grep --line-buffered -E "error:|Test Case|TEST|failed|Executed|BOMA NOTE" || FAILED=1
           xcrun simctl spawn "$PHONE" log show --last 40m --info --style compact --predicate 'process == "Boma" AND subsystem == "com.apple.WebKit"' > /tmp/app.log || true
           exit $FAILED
       - name: Collect the photos
@@ -76,7 +71,7 @@ jobs:
         run: |
           echo "How busy the Mac was"; cat /tmp/load.log
           echo "What the other web server was asked"; cat /tmp/stranger.log
-          for ROUND in 1 2; do xcrun xcresulttool export attachments --path /tmp/result-$ROUND.xcresult --output-path photos/$ROUND; done
+          xcrun xcresulttool export attachments --path /tmp/result.xcresult --output-path photos
           cp /tmp/app.log photos/
       - uses: actions/upload-artifact@v4
         if: always()

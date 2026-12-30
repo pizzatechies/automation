@@ -1,7 +1,7 @@
 import XCTest
 
 /// Uses the app the way a person would. BOMA_HOME is a real Boma, STRANGER is some other web server.
-/// Starts from an app that was never opened before: the workflow removes it first.
+/// Starts from a phone that never had Boma: Boma stays signed in, so a second round would find no sign-in page.
 final class BomaUITests: XCTestCase {
     private let app = XCUIApplication()
 
@@ -173,7 +173,12 @@ final class BomaUITests: XCTestCase {
         see("Don’t have Boma at home yet?")
         for (what, there) in [("nothing listens", mac + ":8899"), ("the same again", mac + ":8899"),
                               ("no such machine", elsewhere), ("a refused number", mac + ":9")] {
-            type(there, into: app.webViews.textFields.firstMatch)
+            let address = app.webViews.textFields.firstMatch
+            // Another message first, so that the last one can't be taken for the answer to this address.
+            type("http://boma.example.com", into: address)
+            press("Connect")
+            see("has to start with https")
+            type(there, into: address)
             press("Connect")
             watch(what, until: words("Can’t reach Boma there"))
         }
