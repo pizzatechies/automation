@@ -1,4 +1,4 @@
-# Temporary. Does a reader that stays on, as real screen readers do, always find the whole first screen?
+# Temporary. Does Android's browser part keep what a screen reader asked for while the page was still loading?
 name: Screen reader experiment
 
 on:
@@ -26,29 +26,26 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
       - run: |
-          mkdir -p /tmp/out; pip install --quiet .; cd phone/android
-          make() { (cd ../..; python scripts/build_phone_web.py); ./gradlew --no-daemon --console=plain -q :assembleDebug; cp build/outputs/apk/debug/*.apk /tmp/out/$1.apk; }
-          make redrawn
-          sed -i '/Android 15.s browser part can list/,/^    }));$/d' ../web/start.js; git diff --stat; tail -14 ../web/start.js
-          make plain
-          ./gradlew --no-daemon --console=plain -q :reader:assembleDebug; cp reader/build/outputs/apk/debug/*.apk /tmp/out/reader.apk
-          sha256sum /tmp/out/*
+          mkdir -p /tmp/out; pip install --quiet .
+          sed -i '/Android 15.s browser part can list/,/^    }));$/d' phone/web/start.js
+          python scripts/build_phone_web.py
+          cd phone/android
+          python ../../.github/experiment/change.py reader; ./gradlew --no-daemon --console=plain -q :assembleDebug :reader:assembleDebug
+          cp build/outputs/apk/debug/*.apk /tmp/out/plain.apk; cp reader/build/outputs/apk/debug/*.apk /tmp/out/reader.apk
+          python ../../.github/experiment/change.py quiet; ./gradlew --no-daemon --console=plain -q :assembleDebug
+          cp build/outputs/apk/debug/*.apk /tmp/out/quiet.apk; sha256sum /tmp/out/*
       - uses: actions/upload-artifact@v4
         with: { name: experiment, path: /tmp/out }
 
   look:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: { kind: [plain, redrawn], phone: ["34;default", "35;google_apis", "36;google_apis"] }
-    env: { BOMA_PRACTICE: "yes", BOMA_PASSWORD: mango-tree-roof }
+      matrix: { kind: ["plain early", "plain late", "quiet early"], phone: ["35;google_apis", "36;google_apis"] }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      - run: pip install --quiet .
       - uses: actions/download-artifact@v4
         with: { name: experiment, path: /tmp/out }
       - run: |
@@ -57,67 +54,12 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           IMAGE="system-images;android-${{ matrix.phone }};x86_64"
-          python -m boma > /tmp/boma.log 2>&1 &
           (yes || true) | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
           echo no | avdmanager --silent create avd --force --name try --package "$IMAGE" --device pixel_5
           emulator -avd try -no-window -no-audio -no-boot-anim -no-snapshot -gpu lavapipe -memory 3072 > /tmp/emulator.log 2>&1 &
           timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           adb shell settings put global window_animation_scale 0
-          sleep 10; adb install /tmp/out/${{ matrix.kind }}.apk; adb install /tmp/out/reader.apk
-          cat > /tmp/look.py <<'END'
-          import json, re, socket, subprocess, time
-          APP = "com.pizzatechnologies.boma"
-          def adb(*w): return subprocess.run(["adb", *w], capture_output=True, timeout=90).stdout.decode(errors="replace")
-          adb("forward", "tcp:8799", "localabstract:boma-reader")
-          reader = subprocess.Popen(["adb", "shell", "am", "instrument", "-w", f"{APP}.reader/.Reader"])
-          def look():
-              for _ in range(20):
-                  if reader.poll() is not None: raise SystemExit("RESULT the reader stopped")
-                  try:
-                      with socket.create_connection(("127.0.0.1", 8799), 30) as s:
-                          heard = b"".join(iter(lambda: s.recv(65536), b""))
-                      if heard: return json.loads(heard)
-                  except OSError: pass
-                  time.sleep(1)
-              raise SystemExit("RESULT the reader does not answer")
-          def find(words, seconds=60, kind=""):
-              end = time.time() + seconds
-              while time.time() < end:
-                  for n in look():
-                      if words in n["text"] + " " + n["content-desc"] and kind in n["class"]: return n
-                      if n["text"] == "Wait": tap(n)
-                  time.sleep(.3)
-          def tap(n):
-              a, b, c, d = map(int, re.findall(r"\d+", n["bounds"])); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
-          def start():
-              adb("shell", "input", "keyevent", "KEYCODE_HOME"); time.sleep(1)
-              adb("shell", "am", "force-stop", APP); adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity")
-          def judge(way, turn):
-              since = time.time(); nodes = []
-              while time.time() < since + 20:
-                  nodes = look()
-                  if any("EditText" in n["class"] for n in nodes) and any("have Boma at home yet" in n["text"] for n in nodes):
-                      print(f"RESULT {way} {turn}: complete after {time.time() - since:.1f} s, {len(nodes)} parts", flush=True); return True
-                  time.sleep(.3)
-              print(f"RESULT {way} {turn}: INCOMPLETE, {len(nodes)} parts: {[n['text'] or n['class'].split('.')[-1] for n in nodes]}", flush=True)
-          for turn in range(1, 13):
-              adb("shell", "pm", "clear", APP); start(); button = find("Try the practice house", 90)
-              if not button: print(f"RESULT practice {turn}: no practice button", flush=True); continue
-              judge("start", turn)
-              tap(button)
-              if not find("Unlock the front door"): print(f"RESULT practice {turn}: practice house NOT READ", flush=True); continue
-              start(); link = find("Connect your home")
-              if not link: print(f"RESULT practice {turn}: no link", flush=True); continue
-              tap(link); judge("practice", turn)
-          def to_sign_in():
-              adb("shell", "pm", "clear", APP); start(); tap(find("", 90, "EditText")); time.sleep(1); adb("shell", "input", "text", "10.0.2.2:8800"); adb("shell", "input", "keyevent", "KEYCODE_ENTER")
-          to_sign_in()
-          for turn in range(1, 31):
-              link = find("Open a different home", 40)
-              if not link: print(f"RESULT home {turn}: sign-in page NOT READ", flush=True); to_sign_in(); continue
-              tap(link)
-              if not judge("home", turn): to_sign_in(); continue
-              tap(find("Connect", kind="Button"))
-          reader.kill()
-          END
-          timeout 1300 python3 /tmp/look.py || echo "RESULT ended early: $?"
+          set -- ${{ matrix.kind }}
+          sleep 10; adb install /tmp/out/$1.apk; adb install /tmp/out/reader.apk
+          echo "RESULT browser part: $(adb shell dumpsys webviewupdate | grep -m1 'Current WebView package')"
+          timeout 700 python3 .github/experiment/look.py $2 || echo "RESULT ended early: $?"
