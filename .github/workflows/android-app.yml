@@ -44,6 +44,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { android: "37.2", image: google_apis, graphics: lavapipe, use: "10.0.2.2:8800 10.0.2.2:8801" }
           - { android: 36, image: google_apis, graphics: lavapipe, use: "10.0.2.2:8800 10.0.2.2:8801" }
           - { android: 35, image: google_apis, graphics: lavapipe, use: "10.0.2.2:8800 10.0.2.2:8801" }
           # Google's services restart while a new Android 14 settles in, and that closes every app using them.

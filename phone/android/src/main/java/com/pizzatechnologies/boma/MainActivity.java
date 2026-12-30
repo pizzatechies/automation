@@ -119,8 +119,8 @@ public final class MainActivity extends Activity {
         String page = web.getUrl();
         if (what.equals("home")) {
             saved.edit().remove("home").apply();
-            // A fresh page, not a new address in the old one: on Android 15 and 16 that can leave screen readers
-            // with nothing to read.
+            // A fresh page, not a new address in the old one: Android's browser part then leaves less out of what it
+            // tells screen readers. It can still leave things out, as it does in any app.
             recreate();
         } else if (page != null && page.startsWith(FILES + "index.html")) {
             if (what.equals("practice")) practice();

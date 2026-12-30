@@ -60,6 +60,60 @@ def tap(node: dict) -> None:
     time.sleep(1)
 
 
+def listed(words: str, seconds: int) -> bool:
+    end = time.time() + seconds
+    while time.time() < end:
+        nodes = screen()
+        if any(words in words_on(n) for n in nodes) and any("EditText" in n.get("class", "") for n in nodes):
+            return True
+        time.sleep(1)
+    return False
+
+
+def picture() -> tuple[int, bytes]:
+    """The screen without its top edge, where the clock is: how many bytes make a row, and the rows."""
+    raw = adb("exec-out", "screencap")
+    row, height = int.from_bytes(raw[:4], "little") * 4, int.from_bytes(raw[4:8], "little")
+    return row, raw[len(raw) - row * height + row * (height // 15):]
+
+
+def same(one: tuple[int, bytes], other: tuple[int, bytes]) -> bool:
+    """Whether two pictures show the same page. A blinking cursor or a highlighted box may differ."""
+    (row, before), (_, after) = one, other
+    if len(before) != len(after):
+        return False
+    different = 0
+    for at in range(0, len(before), row):
+        a, b = before[at:at + row], after[at:at + row]
+        if a != b:
+            different += sum(a[i:i + 3] != b[i:i + 3] for i in range(0, row, 4))
+    return different < len(before) // 4 * 0.005
+
+
+def arrive(words: str, again=lambda: None) -> None:
+    """Waits for a page with these words and a box to type in.
+
+    After a page change, the browser part Android gives to apps sometimes leaves things out of what it tells screen
+    readers, and this trial reads the screen the same way. It does that in a bare app with two plain pages too, and a
+    fresh start of the app brings everything back. So this starts the app afresh, and `again` gets back to the same
+    page. The screen has to look the same before and after. If it doesn't, the page itself was wrong.
+    """
+    if listed(words, 20):
+        return
+    before = picture()
+    photo("problem")
+    for _ in range(3):
+        print(f"Android didn't list all of the page with {words!r}. Starting the app afresh.", flush=True)
+        launch()
+        again()
+        if listed(words, 40):
+            if not same(before, picture()):
+                photo("problem-afresh")
+                raise SystemExit(f"The page with {words!r} looked different before the app was started afresh.")
+            return
+    raise SystemExit(f"Never saw {words!r}, not even after starting the app afresh.")
+
+
 def press(name: str) -> None:
     tap(see(name, kind="Button", exact=True))
 
@@ -96,6 +150,7 @@ home, stranger = sys.argv[2:4]
 see("Don’t have Boma at home yet?", 90)
 photo("1-start")
 press("Try the practice house")
+arrive("Unlock the front door")
 press("Unlock the front door")  # fills in the message
 press("Send")
 see("Asking because it unlocks a door")
@@ -128,25 +183,30 @@ if APP in " ".join(n.get("package", "") for n in screen()):
 print("A system can be connected, and Back does what people expect.")
 launch()
 tap(see("Connect your home"))
-see("Don’t have Boma at home yet?")
+arrive("Don’t have Boma at home yet?")
 print("The practice house works, and the app comes back to it.")
 
 for address, answer in (("http://boma.example.com", "has to start with https"), ("10.0.2.2:9", "Can’t reach Boma there"),
                         ("10.255.255.1", "Can’t reach Boma there"), (stranger, "isn’t Boma")):
-    fill(address)
-    press("Connect")
-    see(answer)
+    def try_it():
+        fill(address)
+        press("Connect")
+
+    try_it()
+    arrive(answer, try_it)
 print("Wrong addresses are explained.")
 
 fill(home)
 press("Connect")
+arrive("Open a different home")
 tap(see("Open a different home"))
-see("Don’t have Boma at home yet?")
+arrive("Don’t have Boma at home yet?")
 press("Connect")  # the address is still there
-see("Home password")
+arrive("Home password")
 fill("mango-tree-roof")
 photo("5-sign-in")
 press("Sign in")
+arrive("House")
 press("House")
 see("Upstairs")
 photo("6-home")

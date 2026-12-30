@@ -63,12 +63,6 @@ if (typeof document !== "undefined") {
   if ("findLast" in Array.prototype && "structuredClone" in self && CSS.supports("height", "1dvh")) {
     addEventListener("hashchange", show);
     show();
-    // Android 15's browser part can list the form as empty for screen readers when it changes during loading, and then
-    // never looks again. Drawing it once more after loading makes it look.
-    addEventListener("load", () => requestAnimationFrame(() => {
-      $("connect").hidden = true;
-      requestAnimationFrame(() => { $("connect").hidden = false; });
-    }));
   } else {
     $("line").textContent = "This phone’s browser part is too old for Boma. Update Android System WebView and Chrome in the Play Store, or update iOS, then open Boma again.";
     $("connect").hidden = $("practice").hidden = document.querySelector(".or").hidden = true;
