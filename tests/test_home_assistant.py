@@ -98,6 +98,33 @@ async def test_a_rule_is_saved_reads_back_and_fires_by_itself(steward):
     assert not (await steward.house.rules())[0].enabled
 
 
+SIMPLE = Rule.model_validate({
+    "name": "Paused once", "triggers": [{"kind": "time", "at": "03:00"}],
+    "steps": [{"kind": "do", "actions": [{"device_id": "light.kitchen_lights", "command": "turn_off"}]}]})
+
+
+@real
+async def test_a_new_rule_runs_even_if_a_paused_one_with_its_name_was_deleted(steward):
+    # Home Assistant remembers "paused" by name, even after the rule is gone.
+    await approve(steward, await steward.suggest_rule(SIMPLE, "Boma AI"))
+    [first] = await steward.house.rules()
+    await steward.house.set_rule_enabled(first.id, False)
+    await steward.house.delete_rule(first.id)
+    await approve(steward, await steward.suggest_rule(SIMPLE, "Boma AI"))
+    [second] = await steward.house.rules()
+    assert second.id != first.id and second.enabled
+
+
+@real
+async def test_changing_a_paused_rule_turns_it_back_on(steward):
+    await approve(steward, await steward.suggest_rule(SIMPLE, "Boma AI"))
+    [saved] = await steward.house.rules()
+    await steward.house.set_rule_enabled(saved.id, False)
+    await approve(steward, await steward.suggest_rule(SIMPLE, "Boma AI", replaces=saved.id))
+    [changed] = await steward.house.rules()
+    assert changed.id == saved.id and changed.enabled
+
+
 @real
 async def test_only_bomas_own_rules_can_be_touched(steward):
     with pytest.raises(HouseError, match="made itself"):

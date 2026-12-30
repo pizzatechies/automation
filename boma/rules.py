@@ -150,6 +150,8 @@ def state_words(device: Device, state: str) -> str:
         return SENSOR_WORDS.get(device.device_class or "", ("on", "off"))[state == "off"]
     if device.kind == "person":
         return {"home": "at home", "not_home": "away"}.get(state, f"at {state}")
+    if device.kind == "sun":
+        return {"above_horizon": "daytime", "below_horizon": "night"}.get(state, state)
     return state.replace("_", " ")
 
 

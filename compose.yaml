@@ -1,0 +1,25 @@
+# Boma and Home Assistant together, on a computer that stays on at home (Linux or Raspberry Pi).
+# Powered by Pizza Technologies  https://pizzatechnologies.dpdns.org
+services:
+  home-assistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    restart: unless-stopped
+    network_mode: host # so it can find devices on your home network
+    privileged: true # so it can use USB sticks and Bluetooth
+    volumes:
+      - ./homeassistant:/config
+      - /etc/localtime:/etc/localtime:ro
+      - /run/dbus:/run/dbus:ro # Bluetooth
+
+  boma:
+    build: .
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - boma-data:/data
+
+volumes:
+  boma-data:

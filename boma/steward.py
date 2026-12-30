@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+from collections.abc import Awaitable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from .catalog import Action, check, confirmed, describe, label
 from .house import Device, House, HouseError
@@ -155,13 +156,38 @@ class Steward:
         if wrong := problems(rule, devices):
             return Report(rule.name, "refused", " ".join(wrong))
         title = f"Save the rule “{rule.name}”"
+        lines = describe_rule(rule, devices)
         if replaces:
             old = next((r for r in await self.house.rules() if r.id == replaces), None)
             if old is None:
                 return Report(rule.name, "refused", f"There is no rule with the id {replaces}.")
             title = f"Change the rule “{old.name}”" + (f" to “{rule.name}”" if old.name != rule.name else "")
+            if not old.enabled:
+                lines.append("It is paused now, and this turns it back on")
         payload = {"rule": rule.model_dump(by_alias=True, exclude_none=True), "replaces": replaces}
-        return self._ask("save_rule", title, describe_rule(rule, devices), payload, OTHER_TTL, who)
+        return self._ask("save_rule", title, lines, payload, OTHER_TTL, who)
+
+    async def switch_rule(self, rule_id: str, on: bool, who: str) -> Report:
+        rule = next((r for r in await self.house.rules() if r.id == rule_id), None)
+        if rule is None:
+            return Report(rule_id, "refused", f"There is no rule with the id {rule_id}.")
+        report = Report(f"{'Turn on' if on else 'Pause'} the rule “{rule.name}”", "done")
+        try:
+            await self.house.set_rule_enabled(rule_id, on)
+        except HouseError as error:
+            report.status, report.detail = "failed", str(error)
+        self._log(who, report)
+        return report
+
+    async def by_hand(self, what: str, doing: Awaitable[Any]) -> Report:
+        """Something a person did themselves on the page, so it needs no further OK."""
+        report = Report(what, "done")
+        try:
+            await doing
+        except HouseError as error:
+            report.status, report.detail = "failed", str(error)
+        self._log("You", report)
+        return report
 
     async def suggest_delete_rule(self, rule_id: str, who: str) -> Report:
         rule = next((r for r in await self.house.rules() if r.id == rule_id), None)

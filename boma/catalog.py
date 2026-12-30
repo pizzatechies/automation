@@ -332,3 +332,30 @@ def confirmed(device: Device, action: Action) -> bool | None:
         if wanted is not None and isinstance(reported, (int, float)):
             checks.append(abs(reported - wanted) <= (0.6 if name == "temperature" else 2))
     return all(checks) if checks else None
+
+
+_BUTTONS = {  # the one obvious thing to do next, by kind: (states, command) pairs, then the command otherwise
+    "cover": ((("closed", "closing"), "open"), "close"),
+    "valve": ((("closed", "closing"), "open"), "close"),
+    "lock": ((("locked", "locking"), "unlock"), "lock"),
+    "vacuum": ((("cleaning",), "return_to_base"), "start"),
+    "lawn_mower": ((("mowing",), "dock"), "start"),
+    "scene": (((), ""), "activate"),
+    "script": (((), ""), "run"),
+    "button": (((), ""), "press"),
+}
+
+
+def next_step(device: Device) -> dict[str, str] | None:
+    """The single button the House tab shows for a device."""
+    commands = COMMANDS.get(device.kind, {})
+    if device.offline or not commands:
+        return None
+    if device.kind in _BUTTONS:
+        (states, first), otherwise = _BUTTONS[device.kind]
+        command = first if device.state in states else otherwise
+    elif "turn_on" in commands:
+        command = "turn_on" if device.state in ("off", "standby", "unknown") else "turn_off"
+    else:
+        return None
+    return {"command": command, "words": commands[command].words}

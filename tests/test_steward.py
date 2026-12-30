@@ -112,6 +112,14 @@ async def test_rules_are_saved_only_after_approval_and_can_be_replaced(steward):
     await steward.answer(report.approval_id, True)
     assert [(r.id, r.name) for r in await steward.house.rules()] == [(saved.id, "Evening light")]
 
+    await steward.house.set_rule_enabled(saved.id, False)
+    report = await steward.suggest_rule(changed, "Boma AI", replaces=saved.id)
+    [card] = steward.store.waiting()
+    assert card.lines[-1] == "It is paused now, and this turns it back on"
+    await steward.answer(card.id, True)
+    [saved] = await steward.house.rules()
+    assert saved.enabled
+
     report = await steward.suggest_delete_rule(saved.id, "Boma AI")
     await steward.answer(report.approval_id, True)
     assert await steward.house.rules() == []

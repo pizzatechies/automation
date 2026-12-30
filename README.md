@@ -1,0 +1,145 @@
+<p align="center"><img src="boma/web/icons/boma-512.png" width="160" alt="Boma's icon: a clay house with a fire burning in its hearth"></p>
+
+<h1 align="center">Boma</h1>
+
+<p align="center">The AI that looks after your home.<br>
+Powered by <a href="https://pizzatechnologies.dpdns.org"><b>Pizza Technologies</b></a></p>
+
+Boma is Swahili for homestead: the house and everything in it. Tell it what you want in your own words, from any phone
+on your home Wi-Fi, and it does it.
+
+- "Turn everything off downstairs"
+- "When Amina gets home after dark, turn on the hall light for ten minutes"
+- "Have you found any new devices?"
+
+<p align="center">
+<img src="docs/images/house.png" width="250" alt="The House tab, with windows that glow where lights are on">
+<img src="docs/images/ask.png" width="250" alt="Boma asking for an OK before it unlocks the front door">
+<img src="docs/images/rules.png" width="250" alt="A saved rule, written out in plain words">
+</p>
+
+## What it can control
+
+Boma works through [Home Assistant](https://www.home-assistant.io), free software that runs on a computer in your home.
+If Home Assistant can control a device, Boma can too. That covers most Wi-Fi, Bluetooth, Zigbee, Z-Wave and Matter
+brands. [Search the list](https://www.home-assistant.io/integrations/) for yours.
+
+Boma can use lights, switches, plugs, fans, heating and cooling, blinds, garage doors and gates, locks, TVs and
+speakers, robot vacuums, buttons, scenes, sirens, humidifiers, water valves and alarms. It can read sensors.
+
+It can't control a device that has no connection at all, or one whose maker blocks other apps. A smart plug often solves
+the first case.
+
+## Try it with the practice house
+
+You don't need any devices for this. You need [Docker](https://docs.docker.com/get-docker/).
+
+```bash
+cp .env.example .env
+```
+
+Put your Claude key in `.env` after `ANTHROPIC_API_KEY=`. You can get one at
+[platform.claude.com](https://platform.claude.com). Without a key everything works except the chat. Set your time zone
+there too.
+
+```bash
+docker compose up --build boma
+```
+
+Boma prints a password. Open `http://localhost:8800` and sign in with it. On a Mac or Windows, first turn on host
+networking in Docker Desktop (Settings, Resources, Network).
+
+<details>
+<summary>Without Docker</summary>
+
+You need Python 3.12 or later.
+
+```bash
+pip install .
+```
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+```bash
+python -m boma
+```
+
+</details>
+
+## Connect your real home
+
+Use a computer that stays on, such as a Raspberry Pi or a small Linux PC. Bluetooth needs Linux, because Docker on a Mac
+or Windows can't reach the Bluetooth radio.
+
+1. Start both programs.
+
+   ```bash
+   docker compose up --build -d
+   ```
+
+2. Open `http://<that computer's address>:8123` and set up Home Assistant. Add your devices and put them in rooms.
+   Already have Home Assistant? Set `HOME_ASSISTANT_URL` in `.env` to its address and start only `boma`.
+3. In Home Assistant, open your profile, then Security, then Long-lived access tokens, and create one. Use an
+   administrator's account.
+4. Put the token in `.env` after `HOME_ASSISTANT_TOKEN=`, then restart Boma.
+
+   ```bash
+   docker compose up -d boma
+   ```
+
+5. Open `http://<that computer's address>:8800` on your phone. From the browser's menu, choose Add to Home Screen.
+
+To see the password again:
+
+```bash
+docker compose exec boma cat /data/password.txt
+```
+
+**Name plugs after what is plugged into them.** Boma knows to be careful with "Heater plug" or "Fridge plug". It can't
+know what is behind "Plug 3".
+
+## Bluetooth
+
+Home Assistant uses the computer's own Bluetooth, which reaches about one room. For the rest of the house, put
+[Bluetooth proxies](https://esphome.io/projects/?type=bluetooth) around it. They are small, cheap boards that pass
+Bluetooth on over Wi-Fi. New devices show up under Found nearby.
+
+## What it will and won't do by itself
+
+The AI only suggests. Code that the AI can't change decides what is allowed.
+
+| | |
+|---|---|
+| Does straight away | Lights, music, blinds, fans, vacuums, locking doors, normal temperatures |
+| Asks you first | Unlocking or opening doors, garages and gates, turning off an alarm, turning on heaters and ovens, turning off fridges, routers and medical devices, opening water valves, sounding a siren, running scenes, scripts and buttons, saving or deleting a rule, adding a device |
+| Never | Puts any of those risky steps in a rule that runs by itself, or changes automations you made in Home Assistant |
+
+Each OK works once and runs out: after 5 minutes for a device, 24 hours for anything else. The Log tab shows everything
+that was done and who did it. The AI switch at the top turns the AI off, and your saved rules keep running.
+
+Rules are stored in Home Assistant, so they work when the internet is down and even when Boma is off.
+
+## Good to know
+
+- **Safety.** Don't rely on Boma for smoke alarms, medical equipment or anything where a mistake could hurt someone.
+- **Privacy.** When you chat, your message and the names, rooms and states of your devices go to Anthropic, which makes
+  Claude. The model Boma uses by default requires Anthropic to keep that data for 30 days. Your password and Home
+  Assistant token are never sent. The other tabs send nothing.
+- **Cost.** Boma and Home Assistant are free. Claude is billed by use, per message, to your own account. For cheaper
+  messages, change `BOMA_MODEL` in `.env`. You can set a monthly limit in the Claude Console.
+- **Keep it at home.** Boma is made for your home network. Don't open its port to the internet. To use it while you're
+  out, connect to your home through a VPN such as Tailscale or WireGuard.
+- **One password.** Everyone who has it can use Boma and approve things.
+
+## For developers
+
+```bash
+pip install -e '.[dev]' && pytest
+```
+
+`scripts/test-with-home-assistant.sh` installs a real Home Assistant with pretend devices in a throwaway folder and runs
+the tests against it. The design is in [docs/superpowers/specs](docs/superpowers/specs/2026-12-30-boma-design.md).
+
+The font is Bricolage Grotesque, under the [SIL Open Font License](boma/web/fonts/LICENSE-bricolage.txt).

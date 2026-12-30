@@ -241,6 +241,8 @@ class HomeAssistantHouse:
             if state and state["attributes"].get("friendly_name") == rule.name:
                 if state["state"] == "unavailable":
                     raise HouseError("Home Assistant saved the rule but can't run it.")
+                # Home Assistant remembers "paused" by name, even from a rule deleted long ago.
+                await self.set_rule_enabled(rule_id, True)
                 return
             await asyncio.sleep(0.25)
         raise HouseError("Home Assistant saved the rule but didn't start it. Its configuration needs the line "
