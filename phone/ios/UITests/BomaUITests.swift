@@ -23,13 +23,27 @@ final class BomaUITests: XCTestCase {
         button.tap()
     }
 
+    /// Types, and checks that the words arrived. On an overloaded Mac the keyboard can close again before the first
+    /// letter, so this taps and types again, as a person would, but it says so in the log and keeps a photo.
     private func type(_ words: String, into field: XCUIElement, line: UInt = #line) {
         XCTAssertTrue(field.waitForExistence(timeout: 20), "No field to type in", line: line)
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap() // after the last letter
-        if let old = field.value as? String, !old.isEmpty {
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+        for turn in 1...3 {
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap() // after the last letter
+            _ = app.keyboards.firstMatch.waitForExistence(timeout: 30)
+            if let old = field.value as? String, !old.isEmpty {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count))
+            }
+            field.typeText(words)
+            for _ in 1...10 {
+                let now = field.value as? String ?? ""
+                // A password shows only as dots.
+                if field.elementType == .secureTextField ? now.count == words.count : now.contains(words) { return }
+                sleep(1)
+            }
+            print("BOMA NOTE: the words didn't arrive, turn \(turn), line \(line)")
+            photo("typed-nothing-\(turn)")
         }
-        field.typeText(words)
+        XCTFail("“\(words)” never arrived in the field", line: line)
     }
 
     /// Leaves the app the way people do, then starts it from nothing.
